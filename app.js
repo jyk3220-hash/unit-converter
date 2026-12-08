@@ -499,6 +499,8 @@
       }).join('');
     }
     $('#langBtn').textContent = S.lang === 'en' ? 'EN' : 'KO';
+    /* the add button shows only "+" on mobile, so keep its name for screen readers */
+    $('#addBtn').setAttribute('aria-label', T('addPanel'));
     $('#langBtn').title = T('lang');
     var hb = $('#helpBtn');
     if (hb) hb.setAttribute('aria-label', T('helpTitle'));
