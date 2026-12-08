@@ -9,3 +9,4 @@ tests/peek.py
 tests/peek2.py
 tests/shots.py
 tests/probe3.py
+tests/live_shots.py

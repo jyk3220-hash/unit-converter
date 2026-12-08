@@ -1,5 +1,6 @@
-/* UnitLab service worker — app-shell cache, offline first. */
-const CACHE = 'unitlab-v1.0.0';
+/* UnitLab service worker — app-shell precache, network-first navigation,
+ * stale-while-revalidate for static assets. */
+const CACHE = 'unitlab-v1.0.1';
 const ASSETS = [
   './',
   './index.html',
@@ -31,6 +32,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  /* navigations: network first so a new deploy shows up immediately, cache as offline fallback */
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req).then((res) => {
@@ -42,16 +44,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  /* assets: serve the cached copy at once, refresh it in the background */
   event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((hit) => {
-      if (hit) return hit;
-      return fetch(req).then((res) => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
-        }
+    caches.open(CACHE).then(async (cache) => {
+      const hit = await cache.match(req, { ignoreSearch: true });
+      const refresh = fetch(req).then((res) => {
+        if (res && res.ok) cache.put(req, res.clone());
         return res;
-      });
+      }).catch(() => null);
+      if (hit) return hit;
+      const net = await refresh;
+      return net || Response.error();
     })
   );
 });
