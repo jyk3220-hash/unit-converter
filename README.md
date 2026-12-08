@@ -43,6 +43,14 @@ python3 tests/e2e.py             # 70 checks (desktop 1280×800 + mobile 390×84
 패널 추가/삭제/순서(▲▼ 및 드래그)·일괄 표/TSV/CSV·검색·단위계 필터·한영·테마·
 localStorage 유지·서비스워커/매니페스트·오프라인 재로드까지 확인합니다.
 
+```bash
+python3 tests/sweep.py           # 25개 항목 전부를 한 화면에 띄운 전수 점검 (16 checks)
+python3 tests/live_check.py      # 배포된 Pages 주소 대상 검증 (18 checks)
+```
+
+`sweep.py`는 25개 패널을 모두 렌더링해 **모든 단위의 표시값을 엔진 계산과 1:1 대조**하고,
+단위 13·14개짜리 패널, 음수·지수 입력, 1440/1280/768/412/360px 오버플로를 확인합니다.
+
 ## 파일 구조
 
 ```
