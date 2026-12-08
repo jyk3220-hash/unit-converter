@@ -10,3 +10,6 @@ tests/peek2.py
 tests/shots.py
 tests/probe3.py
 tests/live_shots.py
+tests/_audit.py
+tests/_states.py
+tests/_dbg.py

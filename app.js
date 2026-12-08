@@ -32,7 +32,20 @@
       emptyValue: '값이 비어 있습니다.',
       noMatchInCat: '해당하는 단위가 없습니다.',
       footer: 'SI 기준 · NIST SP 811 / BIPM 상수로 계산합니다. 설정과 입력값은 이 기기에만 저장됩니다.',
-      install: '앱 설치', theme: '테마', lang: 'English로 보기', noResults: '결과 없음'
+      install: '앱 설치', theme: '테마', lang: 'English로 보기', noResults: '결과 없음',
+      baseTag: '기준', emptyAdd: '항목 추가', emptyReset: '기본 구성으로 복원',
+      emptyRestored: '기본 구성으로 되돌렸습니다',
+      warnAbsZero: '절대영도(0 K)보다 낮은 값입니다 — -273.15 °C 미만은 물리적으로 불가능합니다',
+      warnInvalid: '숫자가 아닌 값: {v}',
+      selAll: '전체 선택', selNone: '전체 해제', selCount: '{n}/{t} 선택',
+      presetsLabel: '프리셋', presetDefault: '기본 4개', presetFluid: '유체·배관', presetHeat: '열전달',
+      presetAdded: '{name} 추가했습니다', presetNone: '{name}은(는) 이미 모두 있습니다',
+      goTo: '이동', shownCount: '{n}개 표시 중',
+      sepHint: '쉼표 · 공백 · 줄바꿈으로 구분합니다',
+      invalidTokens: '숫자 아님: {v}',
+      copyTsv: 'TSV {r}×{c} 복사했습니다', copyCsv: 'CSV {r}×{c} 복사했습니다',
+      searchKeys: '↑↓ 이동 · Enter 선택',
+      helpTitle: '도움말', close: '닫기'
     },
     en: {
       tagline: 'Engineering & chemical unit converter',
@@ -58,8 +71,42 @@
       emptyValue: 'Nothing to copy.',
       noMatchInCat: 'No unit matches.',
       footer: 'Calculated from NIST SP 811 / BIPM constants. Settings and inputs stay on this device.',
-      install: 'Install app', theme: 'Theme', lang: '한국어로 보기', noResults: 'No results'
+      install: 'Install app', theme: 'Theme', lang: '한국어로 보기', noResults: 'No results',
+      baseTag: 'BASE', emptyAdd: 'Add category', emptyReset: 'Restore defaults',
+      emptyRestored: 'Default layout restored',
+      warnAbsZero: 'Below absolute zero (0 K) — below -273.15 °C is not physically possible',
+      warnInvalid: 'Not a number: {v}',
+      selAll: 'Select all', selNone: 'Select none', selCount: '{n}/{t} selected',
+      presetsLabel: 'Presets', presetDefault: 'Default 4', presetFluid: 'Fluid / piping', presetHeat: 'Heat transfer',
+      presetAdded: '{name} added', presetNone: '{name} is already complete',
+      goTo: 'Open', shownCount: '{n} shown',
+      sepHint: 'Separate values with commas, spaces or line breaks',
+      invalidTokens: 'Not numeric: {v}',
+      copyTsv: 'TSV {r}×{c} copied', copyCsv: 'CSV {r}×{c} copied',
+      searchKeys: '↑↓ move · Enter select',
+      helpTitle: 'Help', close: 'Close'
     }
+  };
+
+  var HELP = {
+    ko: [
+      ['검색', '<kbd>/</kbd> 키를 누르면 검색창으로 이동합니다. ↑↓로 결과를 고르고 Enter로 엽니다.'],
+      ['기준 단위', '초록색 <b>기준</b> 표시가 지금 입력 중인 단위입니다. 다른 칸에 숫자를 넣으면 그 단위가 기준이 됩니다.'],
+      ['단위 고르기', '패널의 <b>N 단위</b>에서 보여줄 단위를 체크합니다. 전체 선택·전체 해제와 기본값 버튼이 있습니다.'],
+      ['여러 숫자', '<b>여러 숫자</b>로 바꾸면 쉼표·공백·줄바꿈으로 구분한 값을 한 번에 표로 변환하고 TSV/CSV로 복사할 수 있습니다.'],
+      ['순서 바꾸기', '데스크톱은 왼쪽 핸들을 끌어서, 모바일은 ▲▼ 버튼으로 패널 순서를 바꿉니다.'],
+      ['저장·오프라인', '설정과 입력값은 이 기기에만 저장됩니다. 한 번 열면 오프라인에서도 계산되고, 홈 화면에 설치할 수 있습니다.'],
+      ['정확도', '모든 환산 계수는 NIST SP 811 / BIPM 정의값에서 계산합니다.']
+    ],
+    en: [
+      ['Search', 'Press <kbd>/</kbd> to jump to search. Use ↑↓ to pick a result and Enter to open it.'],
+      ['Base unit', 'The green <b>BASE</b> tag marks the unit you are typing in. Enter a number in any other row and that row becomes the base.'],
+      ['Choosing units', 'Use <b>N units</b> on a panel to tick the units it shows. Select all / none and defaults are in that dialog.'],
+      ['Batch values', 'Switch to <b>Batch</b> to convert comma, space or line separated values at once and copy them as TSV/CSV.'],
+      ['Reordering', 'Drag the handle on the left on desktop, or use ▲▼ on mobile, to reorder panels.'],
+      ['Storage & offline', 'Settings and inputs stay on this device. Once loaded it works offline and can be installed to the home screen.'],
+      ['Accuracy', 'Every factor is derived from NIST SP 811 / BIPM defined constants.']
+    ]
   };
 
   var ICON = {
@@ -183,6 +230,32 @@
     return UC.format(UC.convert(st.id, st.input.unit, u.sym, v), S.sig);
   }
 
+  /* ---------------- input validation (error prevention) ---------------- */
+  /* Only absolute-temperature scales (affine units) have a physical floor at 0 K. */
+  var AFFINE = {};
+  CATS.forEach(function (c) {
+    AFFINE[c.id] = c.units.some(function (u) { return !!u.toB; });
+  });
+  function belowAbsoluteZero(catId, sym, v) {
+    return !!AFFINE[catId] && UC.toBase(catId, sym, v) < -1e-9;
+  }
+  function warnText(st) {
+    if (st.mode === 'batch') {
+      var raw = String(st.batch.raw || '');
+      if (!raw.trim()) return '';
+      var p = UC.parseList(raw);
+      if (p.invalid.length) return tpl(T('warnInvalid'), { v: p.invalid.slice(0, 3).join(', ') + (p.invalid.length > 3 ? ' …' : '') });
+      if (AFFINE[st.id] && p.nums.some(function (n) { return belowAbsoluteZero(st.id, st.batch.base, n); })) return T('warnAbsZero');
+      return '';
+    }
+    var text = String(st.input.raw == null ? '' : st.input.raw).trim();
+    if (!text) return '';
+    var v = UC.parseNumber(text);
+    if (isNaN(v)) return tpl(T('warnInvalid'), { v: text.length > 14 ? text.slice(0, 14) + '…' : text });
+    if (belowAbsoluteZero(st.id, st.input.unit, v)) return T('warnAbsZero');
+    return '';
+  }
+
   /* ---------------- rendering ---------------- */
   var grid = $('#grid');
 
@@ -190,14 +263,17 @@
     var v = displayValue(st, u);
     var active = st.input.unit === u.sym;
     var name = unitLabel(u);
+    var tag = active
+      ? '<span class="ubase">' + esc(T('baseTag')) + '</span>'
+      : '<span class="badge ' + esc(u.sys) + '">' + esc(u.sys) + '</span>';
     return '<div class="urow' + (active ? ' active' : '') + '" data-unit="' + esc(u.sym) + '">' +
       '<div class="umeta">' +
-        '<div class="utop"><span class="usym">' + esc(u.sym) + '</span>' +
-          '<span class="badge ' + esc(u.sys) + '">' + esc(u.sys) + '</span></div>' +
+        '<div class="utop"><span class="usym">' + esc(u.sym) + '</span>' + tag + '</div>' +
         '<div class="uname">' + esc(name) + '</div>' +
       '</div>' +
       '<input class="u-val" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" ' +
-        'data-unit="' + esc(u.sym) + '" value="' + esc(v) + '" aria-label="' + esc(u.sym + ' ' + name) + '">' +
+        'data-unit="' + esc(u.sym) + '" value="' + esc(v) + '" aria-label="' + esc(u.sym + ' ' + name) + '" ' +
+        (active ? 'aria-current="true" ' : '') + '>' +
       '<button class="copy" type="button" data-copy="row" title="' + esc(T('copy')) + '" ' +
         'aria-label="' + esc(T('copy') + ' ' + u.sym) + '">' + ICON.copy + '</button>' +
       '</div>';
@@ -220,7 +296,7 @@
         : '<div class="rows-empty">' + esc(T('noUnitsForFilter')) + '</div>') + '</div>';
     }
 
-    return '<section class="panel" data-id="' + esc(st.id) + '" aria-label="' + esc(catLabel(c)) + '">' +
+    return '<section class="panel' + (hidden > 0 ? ' is-filtered' : '') + '" data-id="' + esc(st.id) + '" aria-label="' + esc(catLabel(c)) + '">' +
       '<div class="ph">' +
         '<span class="handle" draggable="true" title="' + esc(T('drag')) + '" aria-hidden="true">' + ICON.grip + '</span>' +
         '<div class="ph-title"><h2>' + esc(catLabel(c)) + '</h2></div>' +
@@ -247,6 +323,7 @@
         '</div>' +
       '</div>' +
       body +
+      '<div class="pwarn" data-warn role="status">' + esc(warnText(st)) + '</div>' +
       '</section>';
   }
 
@@ -270,6 +347,7 @@
         '<select data-base aria-label="' + esc(T('base')) + '">' + opts + '</select></div>' +
       '<textarea class="binput" data-binput rows="3" spellcheck="false" placeholder="' + esc(T('batchPh')) + '" ' +
         'aria-label="' + esc(T('batchPh')) + '">' + esc(st.batch.raw) + '</textarea>' +
+      '<p class="bsep">' + esc(T('sepHint')) + '</p>' +
       '<div class="bresult">' + batchResultHTML(st) + '</div>' +
       '</div>';
   }
@@ -293,7 +371,9 @@
     }).join('');
 
     var warn = parsed.invalid.length
-      ? ' · <span class="warn">' + esc(tpl(T('invalidN'), { n: parsed.invalid.length })) + '</span>'
+      ? ' · <span class="warn">' + esc(tpl(T('invalidTokens'), {
+          v: parsed.invalid.slice(0, 3).join(', ') + (parsed.invalid.length > 3 ? ' …' : '')
+        })) + '</span>'
       : '';
 
     return '<div class="tblwrap"><table class="btable"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
@@ -307,7 +387,12 @@
   function renderGrid() {
     grid.innerHTML = S.panels.length
       ? S.panels.map(panelHTML).join('')
-      : '<div class="empty"><strong>' + esc(T('emptyTitle')) + '</strong>' + esc(T('emptyBody')) + '</div>';
+      : '<div class="empty"><strong>' + esc(T('emptyTitle')) + '</strong>' +
+        '<p>' + esc(T('emptyBody')) + '</p>' +
+        '<div class="empty-act">' +
+          '<button class="btn primary" type="button" data-empty="add">' + esc(T('emptyAdd')) + '</button>' +
+          '<button class="btn ghost" type="button" data-empty="reset">' + esc(T('emptyReset')) + '</button>' +
+        '</div></div>';
     updateMoveButtons();
   }
 
@@ -317,6 +402,27 @@
       if (up) up.disabled = (i === 0);
       if (dn) dn.disabled = (i === S.panels.length - 1);
     });
+  }
+
+  var warnTimers = {};
+  function hasBadNumber(st) {
+    if (st.mode === 'batch') return UC.parseList(st.batch.raw).invalid.length > 0;
+    var t = String(st.input.raw == null ? '' : st.input.raw).trim();
+    return !!t && isNaN(UC.parseNumber(t));
+  }
+  /* live warning strip + aria-invalid, debounced so a half-typed number ("1e") does not flicker */
+  function refreshWarn(panelEl, st) {
+    var el = $('[data-warn]', panelEl);
+    var base = st.mode === 'single' ? $('.u-val[data-unit="' + st.input.unit + '"]', panelEl) : null;
+    if (base) {
+      if (hasBadNumber(st)) base.setAttribute('aria-invalid', 'true');
+      else base.removeAttribute('aria-invalid');
+    }
+    if (!el) return;
+    var msg = warnText(st);
+    clearTimeout(warnTimers[st.id]);
+    if (msg && hasBadNumber(st)) warnTimers[st.id] = setTimeout(function () { el.textContent = msg; }, 280);
+    else el.textContent = msg;
   }
 
   function updateValues(panelEl, st, skipEl) {
@@ -329,6 +435,7 @@
       if (sym === st.input.unit) { inp.value = st.input.raw; return; }
       inp.value = isNaN(v) ? '' : UC.format(UC.convert(st.id, st.input.unit, sym, v), S.sig);
     });
+    refreshWarn(panelEl, st);
   }
 
   /* ---------------- static text / toolbar ---------------- */
@@ -350,6 +457,8 @@
     });
     $('#langBtn').textContent = S.lang === 'en' ? 'EN' : 'KO';
     $('#langBtn').title = T('lang');
+    var hb = $('#helpBtn');
+    if (hb) hb.setAttribute('aria-label', T('helpTitle'));
     $('#precSel').value = String(S.sig === 'auto' ? 'auto' : S.sig);
     $$('#precSel option').forEach(function (o) {
       if (o.value !== 'auto') o.textContent = o.value;
@@ -392,19 +501,55 @@
     toast(T('removePanel'));
   }
 
-  function addPanel(catId) {
-    if (panelById(catId)) return panelById(catId);
+  function makePanel(catId) {
     var c = UC.cat(catId);
     var unit = c.defaults[0] || c.base.sym;
-    var st = {
+    return {
       id: catId, mode: 'single', pinned: c.defaults.slice(),
       input: { unit: unit, raw: '1' }, batch: { raw: '', base: unit }
     };
+  }
+
+  function addPanel(catId) {
+    if (panelById(catId)) return panelById(catId);
+    var st = makePanel(catId);
     S.panels.push(st);
     renderGrid(); save(); flashPanel(catId);
     var el = $('.panel[data-id="' + catId + '"]', grid);
     if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     return st;
+  }
+
+  var PRESETS = {
+    'default': ['temperature', 'pressure', 'velocity', 'volflow'],
+    fluid: ['volflow', 'massflow', 'velocity', 'pressure', 'density', 'dynvisc'],
+    heat: ['temperature', 'energy', 'htc', 'thermcond', 'spheat', 'power']
+  };
+
+  function applyPreset(kind, label) {
+    var ids = PRESETS[kind] || [];
+    var added = 0, first = null;
+    ids.forEach(function (id) {
+      if (!UC.cat(id) || panelById(id)) return;
+      S.panels.push(makePanel(id));
+      added++;
+      if (!first) first = id;
+    });
+    renderGrid(); save();
+    if (!added) { toast(tpl(T('presetNone'), { name: label })); return 0; }
+    if (first) {
+      var el = $('.panel[data-id="' + first + '"]', grid);
+      if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      flashPanel(first);
+    }
+    toast(tpl(T('presetAdded'), { name: label }));
+    return added;
+  }
+
+  function restoreDefault() {
+    S.panels = defaultState().panels.map(normalizePanel).filter(Boolean);
+    renderGrid(); save();
+    toast(T('emptyRestored'));
   }
 
   function setMode(st, mode) {
@@ -430,13 +575,14 @@
     try { document.execCommand('copy'); } catch (e) { }
     document.body.removeChild(ta);
   }
-  function copyText(text) {
+  function copyText(text, message) {
+    var done = message || T('copied');
     if (text == null || text === '') { toast(T('emptyValue')); return; }
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { toast(T('copied')); }, function () {
-        fallbackCopy(text); toast(T('copied'));
+      navigator.clipboard.writeText(text).then(function () { toast(done); }, function () {
+        fallbackCopy(text); toast(done);
       });
-    } else { fallbackCopy(text); toast(T('copied')); }
+    } else { fallbackCopy(text); toast(done); }
   }
 
   function tableMatrix(st) {
@@ -462,6 +608,12 @@
 
   /* ---------------- events: grid ---------------- */
   grid.addEventListener('click', function (e) {
+    var emptyBtn = e.target.closest ? e.target.closest('[data-empty]') : null;
+    if (emptyBtn) {
+      if (emptyBtn.dataset.empty === 'reset') restoreDefault();
+      else openAdd();
+      return;
+    }
     var panelEl = e.target.closest ? e.target.closest('.panel') : null;
     if (!panelEl) return;
     var st = panelById(panelEl.dataset.id);
@@ -476,10 +628,12 @@
         copyText(inp ? inp.value.trim() : '');
       } else if (kind === 'tsv') {
         if (!UC.parseList(st.batch.raw).nums.length) { toast(T('noNumbers')); return; }
-        copyText(toTSV(st));
+        var mt = tableMatrix(st);
+        copyText(toTSV(st), tpl(T('copyTsv'), { r: mt.rows.length, c: mt.head.length }));
       } else if (kind === 'csv') {
         if (!UC.parseList(st.batch.raw).nums.length) { toast(T('noNumbers')); return; }
-        copyText(toCSV(st));
+        var mc = tableMatrix(st);
+        copyText(toCSV(st), tpl(T('copyCsv'), { r: mc.rows.length, c: mc.head.length }));
       }
       return;
     }
@@ -515,6 +669,7 @@
       st.batch.raw = t.value;
       var res = $('.bresult', panelEl);
       if (res) res.innerHTML = batchResultHTML(st);
+      refreshWarn(panelEl, st);
       save();
     }
   });
@@ -593,20 +748,34 @@
       if (!f) return true;
       return (c.ko + ' ' + c.en + ' ' + c.id).toLowerCase().indexOf(f) >= 0;
     });
+    var countEl = $('#addCount');
+    if (countEl) countEl.textContent = tpl(T('shownCount'), { n: S.panels.length });
     if (!rows.length) {
       $('#addList').innerHTML = '<div class="res-empty">' + esc(T('noResult')) + '</div>';
       return;
     }
     $('#addList').innerHTML = rows.map(function (c) {
       var added = !!panelById(c.id);
-      return '<button class="catrow" type="button" data-add="' + esc(c.id) + '"' + (added ? ' disabled' : '') + '>' +
-        '<span class="cat-name"><span class="cat-ko">' + esc(c.ko) + '</span>' +
-          '<span class="cat-en">' + esc(c.en) + '</span></span>' +
-        '<span class="cat-side">' + esc(added ? T('added') : T('add')) + '</span>' +
+      var side = added ? T('goTo') : T('add');
+      var primary = S.lang === 'en' ? c.en : c.ko;
+      var secondary = S.lang === 'en' ? c.ko : c.en;
+      return '<button class="catrow' + (added ? ' is-on' : '') + '" type="button" ' +
+        (added ? 'data-goto="' + esc(c.id) + '"' : 'data-add="' + esc(c.id) + '"') + '>' +
+        '<span class="cat-name"><span class="cat-ko">' + esc(primary) + '</span>' +
+          '<span class="cat-en">' + esc(secondary) + '</span></span>' +
+        '<span class="cat-side">' + esc(side) + '</span>' +
         '<span class="cat-prev">' + esc(c.units.slice(0, 5).map(function (u) { return u.sym; }).join(' · ')) +
           (c.units.length > 5 ? ' …' : '') + '</span>' +
         '</button>';
     }).join('');
+  }
+
+  function openPanel(id) {
+    hideResults();
+    var el = $('.panel[data-id="' + id + '"]', grid);
+    if (!el) return;
+    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    flashPanel(id);
   }
 
   var unitCatId = null;
@@ -618,15 +787,18 @@
     unitQ.value = '';
     if (!unitDlg.open) unitDlg.showModal();
   }
+  function unitMatches(u, f) {
+    if (!f) return true;
+    return (u.sym + ' ' + u.ko + ' ' + u.en).toLowerCase().indexOf(f) >= 0;
+  }
   function renderUnitList(filter) {
     var c = UC.cat(unitCatId);
     var st = panelById(unitCatId);
     if (!c || !st) return;
     var f = (filter || '').trim().toLowerCase();
-    var rows = c.units.filter(function (u) {
-      if (!f) return true;
-      return (u.sym + ' ' + u.ko + ' ' + u.en).toLowerCase().indexOf(f) >= 0;
-    });
+    var cnt = $('#unitCount');
+    if (cnt) cnt.textContent = tpl(T('selCount'), { n: st.pinned.length, t: c.units.length });
+    var rows = c.units.filter(function (u) { return unitMatches(u, f); });
     if (!rows.length) {
       $('#unitList').innerHTML = '<div class="res-empty">' + esc(T('noMatchInCat')) + '</div>';
       return;
@@ -675,17 +847,63 @@
     renderGrid(); save();
   });
 
+  /* select all / none for the rows currently listed (search-aware) */
+  function bulkUnits(on) {
+    var c = UC.cat(unitCatId);
+    var st = panelById(unitCatId);
+    if (!c || !st) return;
+    var f = (unitQ.value || '').trim().toLowerCase();
+    var inList = c.units.filter(function (u) { return unitMatches(u, f); });
+    if (on) {
+      inList.forEach(function (u) { if (st.pinned.indexOf(u.sym) < 0) st.pinned.push(u.sym); });
+    } else {
+      var keep = inList.map(function (u) { return u.sym; });
+      var next = st.pinned.filter(function (s) { return keep.indexOf(s) < 0; });
+      if (!next.length) {
+        var survivor = st.pinned[0];
+        next = [survivor];
+        toast(T('minOne'));
+      }
+      st.pinned = next;
+      if (st.pinned.indexOf(st.input.unit) < 0) st.input = { unit: st.pinned[0], raw: st.input.raw };
+      if (st.pinned.indexOf(st.batch.base) < 0) st.batch.base = st.pinned[0];
+    }
+    sortPinned(st);
+    renderUnitList(unitQ.value);
+    renderGrid(); save();
+  }
+  var unitAll = $('#unitAll'), unitNoneSel = $('#unitNone');
+  if (unitAll) unitAll.addEventListener('click', function () { bulkUnits(true); });
+  if (unitNoneSel) unitNoneSel.addEventListener('click', function () { bulkUnits(false); });
+
   $$('[data-close]').forEach(function (b) {
     b.addEventListener('click', function () { b.closest('dialog').close(); });
   });
 
   $('#addList').addEventListener('click', function (e) {
+    var go = e.target.closest('[data-goto]');
+    if (go) {
+      addDlg.close();
+      openPanel(go.dataset.goto);
+      return;
+    }
     var b = e.target.closest('[data-add]');
     if (!b || b.disabled) return;
     addPanel(b.dataset.add);
     renderAddList(addQ.value);
     addDlg.close();
   });
+
+  var addPresets = $('#addPresets');
+  if (addPresets) {
+    addPresets.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-preset]');
+      if (!b) return;
+      var label = b.textContent.trim();
+      if (applyPreset(b.dataset.preset, label)) addDlg.close();
+      else renderAddList(addQ.value);
+    });
+  }
 
   addQ.addEventListener('input', function () { renderAddList(addQ.value); });
   unitQ.addEventListener('input', function () { renderUnitList(unitQ.value); });
@@ -721,6 +939,7 @@
       }).join('');
     }
     if (!html) html = '<div class="res-empty">' + esc(T('noResult')) + '</div>';
+    else html += '<div class="res-hint">' + esc(T('searchKeys')) + '</div>';
     results.innerHTML = html;
     results.hidden = false;
   }
@@ -728,10 +947,36 @@
   qEl.addEventListener('input', renderResults);
   qEl.addEventListener('focus', function () { if (qEl.value.trim()) renderResults(); });
   qEl.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { hideResults(); qEl.blur(); }
+    if (e.key === 'Escape') { hideResults(); qEl.blur(); return; }
     if (e.key === 'ArrowDown') {
       var first = $('.res-item', results);
       if (first) { e.preventDefault(); first.focus(); }
+      return;
+    }
+    if (e.key === 'Enter') {
+      var top = results.hidden ? null : $('.res-item', results);
+      if (top) { e.preventDefault(); top.click(); }
+    }
+  });
+  results.addEventListener('keydown', function (e) {
+    var items = $$('.res-item', results);
+    if (!items.length) return;
+    var i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      (items[i + 1] || items[items.length - 1] || items[0]).focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (i <= 0) qEl.focus(); else items[i - 1].focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault(); items[0].focus();
+    } else if (e.key === 'End') {
+      e.preventDefault(); items[items.length - 1].focus();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (i >= 0) items[i].click();
+    } else if (e.key === 'Escape') {
+      e.preventDefault(); hideResults(); qEl.blur();
     }
   });
   qClear.addEventListener('click', function () {
@@ -781,6 +1026,23 @@
 
   $('#addBtn').addEventListener('click', openAdd);
 
+  /* ---------------- help ---------------- */
+  var helpDlg = $('#helpDlg');
+  function renderHelp() {
+    $('#helpTitle').textContent = T('helpTitle');
+    $('#helpBtn').setAttribute('aria-label', T('helpTitle'));
+    var rows = HELP[S.lang] || HELP.ko;
+    $('#helpList').innerHTML = rows.map(function (r) {
+      return '<dt>' + esc(r[0]) + '</dt><dd>' + r[1] + '</dd>';
+    }).join('');
+  }
+  if (helpDlg) {
+    $('#helpBtn').addEventListener('click', function () {
+      renderHelp();
+      if (!helpDlg.open) helpDlg.showModal();
+    });
+  }
+
   $('#langBtn').addEventListener('click', function () {
     S.lang = S.lang === 'ko' ? 'en' : 'ko';
     applyStatic(); renderGrid(); save();
@@ -789,6 +1051,7 @@
       $('#unitTitle').textContent = T('unitTitle') + ' — ' + catLabel(UC.cat(unitCatId));
       renderUnitList(unitQ.value);
     }
+    if (helpDlg && helpDlg.open) renderHelp();
   });
 
   $('#themeBtn').addEventListener('click', function () {

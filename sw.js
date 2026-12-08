@@ -1,6 +1,6 @@
 /* UnitLab service worker — app-shell precache, network-first navigation,
  * stale-while-revalidate for static assets. */
-const CACHE = 'unitlab-v1.0.1';
+const CACHE = 'unitlab-v1.1.0';
 const ASSETS = [
   './',
   './index.html',
