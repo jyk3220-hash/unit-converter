@@ -137,16 +137,20 @@
 
   var S = loadState();
 
-  var saveTimer = null;
-  function save() {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () {
-      try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { /* quota / private mode */ }
-    }, 180);
+  var saveTimer = null, dirty = false;
+  function saveNow() {
+    clearTimeout(saveTimer); saveTimer = null;
+    if (!dirty) return;
+    dirty = false;
+    try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { /* quota / private mode */ }
   }
-  window.addEventListener('pagehide', function () {
-    try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { }
-  });
+  function save() {
+    dirty = true;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 180);
+  }
+  /* flush only pending edits — never rewrite storage that was cleared elsewhere */
+  window.addEventListener('pagehide', saveNow);
 
   /* ---------------- helpers on state ---------------- */
   function panelById(id) {
