@@ -13,9 +13,11 @@
       search: '단위·기호·항목 검색  (예: psi, 점도, BTU)',
       all: '전체', sig: '유효숫자', addPanel: '항목 추가',
       single: '단일 값', batch: '여러 숫자',
-      unitsN: '{n} 단위', pickUnits: '단위', u: '단위',
-      up: '위로 이동', down: '아래로 이동', removePanel: '패널 닫기',
-      drag: '드래그해서 순서 변경', copy: '복사', copied: '복사했습니다',
+      unitChip: '단위 {n}/{t}', pickTitle: '표시할 단위 고르기 — 전체 {t}개 중 {n}개 표시',
+      pickUnits: '단위', u: '단위',
+      menu: '카드 메뉴', toBatch: '여러 숫자로 변환', toSingle: '단일 값으로',
+      up: '위로 이동', down: '아래로 이동', removePanel: '카드 닫기',
+      drag: '끌어서 순서 바꾸기', copy: '복사', copyValue: '값 복사', copied: '복사했습니다',
       addTitle: '항목 추가', addSearch: '항목 검색', add: '추가', added: '추가됨',
       unitTitle: '단위 선택', unitSearch: '단위 검색', reset: '기본값', done: '완료',
       base: '기준 단위', batchPh: '10, 25, 50  (쉼표·공백·줄바꿈으로 구분)',
@@ -24,8 +26,11 @@
       noNumbers: '변환할 숫자가 없습니다.',
       tsv: 'TSV 복사', csv: 'CSV 복사', input: '입력',
       valuesN: '{n}개 값', invalidN: '숫자 아님 {n}개',
-      filterHint: '{sys} 단위만 표시 · {n}개 숨김',
-      noUnitsForFilter: '이 단위계에 표시할 단위가 없습니다. 단위 선택에서 추가하세요.',
+      filterHint: '{sys} {n}개',
+      noUnitsForFilter: '이 카드에는 {sys} 단위가 없습니다.',
+      showAll: '전체 단위 보기', openPicker: '단위 고르기',
+      legend: '단위계 배지', editHint: '숫자를 누르면 그 단위로 입력됩니다',
+      filterPickerNote: '지금은 {sys} 필터 중이라 이 계열 단위가 모두 표시됩니다.',
       emptyTitle: '패널이 없습니다', emptyBody: '항목 추가를 눌러 변환할 항목을 고르세요.',
       noResult: '검색 결과가 없습니다.', cats: '항목', units: '단위',
       minOne: '단위는 최소 1개 이상 보여야 합니다.',
@@ -52,9 +57,11 @@
       search: 'Search units, symbols, categories  (e.g. psi, viscosity)',
       all: 'All', sig: 'Sig figs', addPanel: 'Add category',
       single: 'Single', batch: 'Batch',
-      unitsN: '{n} units', pickUnits: 'Units', u: 'units',
-      up: 'Move up', down: 'Move down', removePanel: 'Close panel',
-      drag: 'Drag to reorder', copy: 'Copy', copied: 'Copied',
+      unitChip: 'Units {n}/{t}', pickTitle: 'Choose visible units — {n} of {t} shown',
+      pickUnits: 'Units', u: 'units',
+      menu: 'Card menu', toBatch: 'Batch values', toSingle: 'Single value',
+      up: 'Move up', down: 'Move down', removePanel: 'Close card',
+      drag: 'Drag to reorder', copy: 'Copy', copyValue: 'Copy value', copied: 'Copied',
       addTitle: 'Add a category', addSearch: 'Search categories', add: 'Add', added: 'Added',
       unitTitle: 'Select units', unitSearch: 'Search units', reset: 'Defaults', done: 'Done',
       base: 'From', batchPh: '10, 25, 50  (comma, space or new line)',
@@ -63,8 +70,11 @@
       noNumbers: 'No numeric values found.',
       tsv: 'Copy TSV', csv: 'Copy CSV', input: 'Input',
       valuesN: '{n} values', invalidN: '{n} not numeric',
-      filterHint: '{sys} units only · {n} hidden',
-      noUnitsForFilter: 'No unit of this system is shown. Add one from Units.',
+      filterHint: '{sys} {n}',
+      noUnitsForFilter: 'This card has no {sys} unit.',
+      showAll: 'Show all units', openPicker: 'Choose units',
+      legend: 'Unit systems', editHint: 'Tap a number to type in that unit',
+      filterPickerNote: 'The {sys} filter is on, so every unit of that system is shown.',
       emptyTitle: 'No panels', emptyBody: 'Press Add category to pick what to convert.',
       noResult: 'No matches.', cats: 'Categories', units: 'Units',
       minOne: 'At least one unit must stay visible.',
@@ -90,20 +100,22 @@
 
   var HELP = {
     ko: [
+      ['숫자 넣기', '아무 줄의 숫자를 눌러 입력하면 그 단위가 <b>기준</b>이 되고 나머지 줄이 바로 바뀝니다. 초록색 <b>기준</b> 표시가 지금 입력 중인 줄입니다.'],
+      ['단위 고르기', '카드 오른쪽 <b>단위 5/14</b>는 그 카드의 단위 14개 중 5개를 보여 준다는 뜻입니다. 눌러서 체크/해제하고, 전체 선택·전체 해제·기본값을 쓸 수 있습니다.'],
+      ['단위계 배지', '<b>SI</b> 국제단위계(m·kg·s) · <b>MKS</b> kgf·cal·L·bar 같은 실무 미터법 · <b>CGS</b> cm·g·s 계열 · <b>FPS</b> 피트·파운드·초 · <b>Common</b> 계열 공통(atm·min·°). 위쪽 필터로 한 계열만 볼 수 있습니다.'],
+      ['여러 숫자', '카드의 <b>⋯</b> → <b>여러 숫자로 변환</b>을 고르면 쉼표·공백·줄바꿈으로 구분한 값을 한 번에 표로 바꾸고 TSV/CSV로 복사할 수 있습니다.'],
+      ['순서 바꾸기', '데스크톱은 카드 제목을 끌어서, 모바일은 카드의 <b>⋯</b> → 위로/아래로 이동으로 순서를 바꿉니다.'],
       ['검색', '<kbd>/</kbd> 키를 누르면 검색창으로 이동합니다. ↑↓로 결과를 고르고 Enter로 엽니다.'],
-      ['기준 단위', '초록색 <b>기준</b> 표시가 지금 입력 중인 단위입니다. 다른 칸에 숫자를 넣으면 그 단위가 기준이 됩니다.'],
-      ['단위 고르기', '패널의 <b>N 단위</b>에서 보여줄 단위를 체크합니다. 전체 선택·전체 해제와 기본값 버튼이 있습니다.'],
-      ['여러 숫자', '<b>여러 숫자</b>로 바꾸면 쉼표·공백·줄바꿈으로 구분한 값을 한 번에 표로 변환하고 TSV/CSV로 복사할 수 있습니다.'],
-      ['순서 바꾸기', '데스크톱은 왼쪽 핸들을 끌어서, 모바일은 ▲▼ 버튼으로 패널 순서를 바꿉니다.'],
       ['저장·오프라인', '설정과 입력값은 이 기기에만 저장됩니다. 한 번 열면 오프라인에서도 계산되고, 홈 화면에 설치할 수 있습니다.'],
       ['정확도', '모든 환산 계수는 NIST SP 811 / BIPM 정의값에서 계산합니다.']
     ],
     en: [
+      ['Typing a number', 'Tap a number in any row to type in that unit; it becomes the <b>BASE</b> and every other row updates. The green <b>BASE</b> tag marks the row you are typing in.'],
+      ['Choosing units', '<b>Units 5/14</b> on a card means 5 of that card\'s 14 units are shown. Tap it to tick units, with select all / none and defaults.'],
+      ['System badges', '<b>SI</b> metre·kilogram·second · <b>MKS</b> metric engineering (kgf, cal, L, bar) · <b>CGS</b> centimetre·gram·second · <b>FPS</b> foot·pound·second · <b>Common</b> no single system (atm, min, °). Use the filter above to show one system.'],
+      ['Batch values', 'Open the card <b>⋯</b> menu → <b>Batch values</b> to convert comma, space or line separated values at once and copy them as TSV/CSV.'],
+      ['Reordering', 'Drag a card title on desktop, or use <b>⋯</b> → move up / down.'],
       ['Search', 'Press <kbd>/</kbd> to jump to search. Use ↑↓ to pick a result and Enter to open it.'],
-      ['Base unit', 'The green <b>BASE</b> tag marks the unit you are typing in. Enter a number in any other row and that row becomes the base.'],
-      ['Choosing units', 'Use <b>N units</b> on a panel to tick the units it shows. Select all / none and defaults are in that dialog.'],
-      ['Batch values', 'Switch to <b>Batch</b> to convert comma, space or line separated values at once and copy them as TSV/CSV.'],
-      ['Reordering', 'Drag the handle on the left on desktop, or use ▲▼ on mobile, to reorder panels.'],
       ['Storage & offline', 'Settings and inputs stay on this device. Once loaded it works offline and can be installed to the home screen.'],
       ['Accuracy', 'Every factor is derived from NIST SP 811 / BIPM defined constants.']
     ]
@@ -214,11 +226,20 @@
     list.sort(function (a, b) { return a.idx - b.idx; });
     return list;
   }
+  /* The units a card shows. '전체' shows the pinned set; a system filter is a lens over
+     the whole category ('show me every FPS unit'), so every unit of that system appears.
+     No silent fallback — a card with no unit of the chosen system says so. */
   function visibleUnits(st) {
-    var all = pinnedUnits(st);
-    if (S.system === 'all') return all;
-    var f = all.filter(function (u) { return u.sys === S.system; });
-    return f.length ? f : all;
+    if (S.system === 'all') return pinnedUnits(st);
+    var c = UC.cat(st.id);
+    if (!c) return [];
+    return c.units.filter(function (u) { return u.sys === S.system; });
+  }
+  function sysTitle(sys) {
+    var i = UC.sysInfo && UC.sysInfo[sys];
+    if (!i) return sys;
+    return sys + ' — ' + (S.lang === 'en' ? i.en : i.ko) +
+      ' (' + (S.lang === 'en' ? i.noteEn : i.note) + ')';
   }
   function unitLabel(u) { return S.lang === 'en' ? u.en : u.ko; }
   function catLabel(c) { return S.lang === 'en' ? c.en : c.ko; }
@@ -259,22 +280,29 @@
   /* ---------------- rendering ---------------- */
   var grid = $('#grid');
 
+  /* long results drop a size step so a 12-digit value still fits the row */
+  function valClass(v) {
+    var n = String(v == null ? '' : v).length;
+    return n > 15 ? ' xs' : n > 11 ? ' long' : '';
+  }
+
   function rowHTML(st, u) {
     var v = displayValue(st, u);
     var active = st.input.unit === u.sym;
     var name = unitLabel(u);
-    var tag = active
-      ? '<span class="ubase">' + esc(T('baseTag')) + '</span>'
-      : '<span class="badge ' + esc(u.sys) + '">' + esc(u.sys) + '</span>';
-    return '<div class="urow' + (active ? ' active' : '') + '" data-unit="' + esc(u.sym) + '">' +
+    /* the system badge stays on every row, including the base row, so the
+       system of the unit you are typing in is never lost. */
+    var badge = '<span class="badge ' + esc(u.sys) + '" title="' + esc(sysTitle(u.sys)) + '">' + esc(u.sys) + '</span>';
+    return '<div class="urow' + (active ? ' active' : '') + '" data-unit="' + esc(u.sym) + '" data-sys="' + esc(u.sys) + '">' +
       '<div class="umeta">' +
-        '<div class="utop"><span class="usym">' + esc(u.sym) + '</span>' + tag + '</div>' +
+        '<div class="utop"><span class="usym">' + esc(u.sym) + '</span>' + badge +
+          (active ? '<span class="ubase">' + esc(T('baseTag')) + '</span>' : '') + '</div>' +
         '<div class="uname">' + esc(name) + '</div>' +
       '</div>' +
-      '<input class="u-val" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" ' +
+      '<input class="u-val' + valClass(v) + '" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" ' +
         'data-unit="' + esc(u.sym) + '" value="' + esc(v) + '" aria-label="' + esc(u.sym + ' ' + name) + '" ' +
         (active ? 'aria-current="true" ' : '') + '>' +
-      '<button class="copy" type="button" data-copy="row" title="' + esc(T('copy')) + '" ' +
+      '<button class="copy" type="button" data-copy="row" title="' + esc(T('copyValue')) + '" ' +
         'aria-label="' + esc(T('copy') + ' ' + u.sym) + '">' + ICON.copy + '</button>' +
       '</div>';
   }
@@ -282,53 +310,58 @@
   function panelHTML(st) {
     var c = UC.cat(st.id);
     var units = visibleUnits(st);
-    var total = pinnedUnits(st).length;
-    var hidden = total - units.length;
-    var note = hidden > 0 ? tpl(T('filterHint'), { sys: S.system, n: hidden }) : '';
     var mode = st.mode;
+    var chipUnits = mode === 'batch' ? pinnedUnits(st) : units;
+    var filtered = S.system !== 'all';
+    var bits = [];
+    if (filtered) bits.push(tpl(T('filterHint'), { sys: S.system, n: chipUnits.length }));
+    if (mode === 'batch') bits.push(T('batch'));
+    var note = bits.join(' · ');
 
     var body;
     if (mode === 'batch') {
       body = batchHTML(st);
+    } else if (!units.length) {
+      body = '<div class="rows"><div class="rows-empty">' +
+        '<p>' + esc(tpl(T('noUnitsForFilter'), { sys: S.system })) + '</p>' +
+        '<div class="re-empty-act">' +
+          '<button class="btn tiny" type="button" data-act="units">' + esc(T('openPicker')) + '</button>' +
+          '<button class="btn tiny" type="button" data-act="clear-filter">' + esc(T('showAll')) + '</button>' +
+        '</div></div></div>';
     } else {
-      body = '<div class="rows">' + (units.length
-        ? units.map(function (u) { return rowHTML(st, u); }).join('')
-        : '<div class="rows-empty">' + esc(T('noUnitsForFilter')) + '</div>') + '</div>';
+      body = '<div class="rows">' + units.map(function (u) { return rowHTML(st, u); }).join('') + '</div>';
     }
 
-    return '<section class="panel' + (hidden > 0 ? ' is-filtered' : '') + '" data-id="' + esc(st.id) + '" aria-label="' + esc(catLabel(c)) + '">' +
-      '<div class="ph">' +
+    return '<section class="panel' + (filtered ? ' is-filtered' : '') + '" data-id="' + esc(st.id) + '" aria-label="' + esc(catLabel(c)) + '">' +
+      '<header class="ph">' +
         '<span class="handle" draggable="true" title="' + esc(T('drag')) + '" aria-hidden="true">' + ICON.grip + '</span>' +
-        '<div class="ph-title"><h2>' + esc(catLabel(c)) + '</h2></div>' +
-        '<div class="ph-act">' +
-          '<button class="count-btn" type="button" data-act="units" title="' + esc(T('unitTitle')) + '" ' +
-            'aria-haspopup="dialog">' + esc(tpl(T('unitsN'), { n: total })) +
-            '<svg viewBox="0 0 10 6" width="8" height="5" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>' +
-          '</button>' +
-          '<button class="icon-btn" type="button" data-act="remove" title="' + esc(T('removePanel')) + '" ' +
-            'aria-label="' + esc(T('removePanel')) + '">' + ICON.x + '</button>' +
+        '<h2 class="ph-title">' + esc(catLabel(c)) + '</h2>' +
+        (note ? '<span class="ph-note">' + esc(note) + '</span>' : '') +
+        '<button class="upick" type="button" data-act="units" aria-haspopup="dialog" ' +
+          'title="' + esc(tpl(T('pickTitle'), { n: chipUnits.length, t: c.units.length })) + '">' +
+          esc(tpl(T('unitChip'), { n: chipUnits.length, t: c.units.length })) +
+          '<svg viewBox="0 0 10 6" width="8" height="5" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>' +
+        '</button>' +
+        '<button class="more" type="button" data-act="menu" aria-haspopup="menu" aria-expanded="false" ' +
+          'title="' + esc(T('menu')) + '" aria-label="' + esc(T('menu')) + '">⋯</button>' +
+        '<div class="pmenu" hidden role="menu" aria-label="' + esc(T('menu')) + '">' +
+          '<button type="button" role="menuitem" data-act="' + (mode === 'batch' ? 'mode-single' : 'mode-batch') + '">' +
+            esc(mode === 'batch' ? T('toSingle') : T('toBatch')) + '</button>' +
+          '<button type="button" role="menuitem" data-act="up">' + esc(T('up')) + '</button>' +
+          '<button type="button" role="menuitem" data-act="down">' + esc(T('down')) + '</button>' +
+          '<div class="pmenu-sep" role="separator"></div>' +
+          '<button type="button" role="menuitem" class="danger" data-act="remove">' + esc(T('removePanel')) + '</button>' +
         '</div>' +
-      '</div>' +
-      '<div class="psub">' +
-        '<div class="seg" role="group" aria-label="' + esc(T('single')) + ' / ' + esc(T('batch')) + '">' +
-          '<button type="button" data-act="mode-single" class="' + (mode === 'single' ? 'on' : '') + '" ' +
-            'aria-pressed="' + (mode === 'single') + '">' + esc(T('single')) + '</button>' +
-          '<button type="button" data-act="mode-batch" class="' + (mode === 'batch' ? 'on' : '') + '" ' +
-            'aria-pressed="' + (mode === 'batch') + '">' + esc(T('batch')) + '</button>' +
-        '</div>' +
-        '<span class="psub-note">' + esc(note) + '</span>' +
-        '<div class="psub-move">' +
-          '<button class="icon-btn" type="button" data-act="up" title="' + esc(T('up')) + '" aria-label="' + esc(T('up')) + '">' + ICON.up + '</button>' +
-          '<button class="icon-btn" type="button" data-act="down" title="' + esc(T('down')) + '" aria-label="' + esc(T('down')) + '">' + ICON.down + '</button>' +
-        '</div>' +
-      '</div>' +
+      '</header>' +
       body +
       '<div class="pwarn" data-warn role="status">' + esc(warnText(st)) + '</div>' +
       '</section>';
   }
 
   function batchCols(st) {
-    var cols = visibleUnits(st).slice();
+    /* batch tables always show the card's pinned units, independent of the
+       system filter, so a filtered view never silently re-reads the numbers */
+    var cols = pinnedUnits(st);
     var has = cols.some(function (u) { return u.sym === st.batch.base; });
     if (!has) {
       var b = UC.unit(st.id, st.batch.base);
@@ -344,7 +377,8 @@
     }).join('');
     return '<div class="batch">' +
       '<div class="bbar"><label>' + esc(T('base')) + '</label>' +
-        '<select data-base aria-label="' + esc(T('base')) + '">' + opts + '</select></div>' +
+        '<select data-base aria-label="' + esc(T('base')) + '">' + opts + '</select>' +
+        '<button class="linkbtn single-back" type="button" data-act="single-back">' + esc(T('toSingle')) + '</button></div>' +
       '<textarea class="binput" data-binput rows="3" spellcheck="false" placeholder="' + esc(T('batchPh')) + '" ' +
         'aria-label="' + esc(T('batchPh')) + '">' + esc(st.batch.raw) + '</textarea>' +
       '<p class="bsep">' + esc(T('sepHint')) + '</p>' +
@@ -431,9 +465,9 @@
       var sym = row.dataset.unit;
       var inp = $('.u-val', row);
       row.classList.toggle('active', sym === st.input.unit);
-      if (inp === skipEl) return;
-      if (sym === st.input.unit) { inp.value = st.input.raw; return; }
-      inp.value = isNaN(v) ? '' : UC.format(UC.convert(st.id, st.input.unit, sym, v), S.sig);
+      var next = sym === st.input.unit ? st.input.raw : (isNaN(v) ? '' : UC.format(UC.convert(st.id, st.input.unit, sym, v), S.sig));
+      if (inp !== skipEl) inp.value = next;
+      inp.className = 'u-val' + valClass(next);
     });
     refreshWarn(panelEl, st);
   }
@@ -454,7 +488,16 @@
       var s = b.dataset.sys;
       b.classList.toggle('on', s === S.system);
       b.textContent = s === 'all' ? T('all') : s;
+      if (s !== 'all' && UC.sysInfo[s]) b.title = sysTitle(s);
     });
+    var lg = $('#legend');
+    if (lg) {
+      lg.innerHTML = ['SI', 'MKS', 'CGS', 'FPS', 'Common'].map(function (s) {
+        var i = UC.sysInfo[s];
+        return '<span class="lg"><span class="badge ' + s + '" title="' + esc(sysTitle(s)) + '">' + s + '</span>' +
+          esc(S.lang === 'en' ? i.shortEn : i.shortKo) + '</span>';
+      }).join('');
+    }
     $('#langBtn').textContent = S.lang === 'en' ? 'EN' : 'KO';
     $('#langBtn').title = T('lang');
     var hb = $('#helpBtn');
@@ -514,6 +557,7 @@
     if (panelById(catId)) return panelById(catId);
     var st = makePanel(catId);
     S.panels.push(st);
+    alignBases();
     renderGrid(); save(); flashPanel(catId);
     var el = $('.panel[data-id="' + catId + '"]', grid);
     if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -535,6 +579,7 @@
       added++;
       if (!first) first = id;
     });
+    alignBases();
     renderGrid(); save();
     if (!added) { toast(tpl(T('presetNone'), { name: label })); return 0; }
     if (first) {
@@ -548,8 +593,44 @@
 
   function restoreDefault() {
     S.panels = defaultState().panels.map(normalizePanel).filter(Boolean);
+    alignBases();
     renderGrid(); save();
     toast(T('emptyRestored'));
+  }
+
+  /* Switching the system filter also moves each card's base unit into that system,
+     so the rows on screen always have a visible base row and keep the same value. */
+  function alignBases() {
+    if (S.system === 'all') {
+      /* coming back to 전체 restores the base the user had before the filter,
+         as long as they have not typed a new value while filtered */
+      S.panels.forEach(function (st) {
+        if (st._filterFrom && st.input.unit === st._filterTo) st.input = st._filterFrom;
+        delete st._filterFrom; delete st._filterTo;
+      });
+      return;
+    }
+    S.panels.forEach(function (st) {
+      var shown = visibleUnits(st);
+      if (!shown.length) return;
+      var cur = UC.unit(st.id, st.input.unit);
+      if (!cur || cur.sys === S.system) return;
+      var v = UC.parseNumber(st.input.raw);
+      var to = shown[0].sym;
+      /* show the same value in the first unit of the filtered system, at the
+         precision the card already displays */
+      var raw = isNaN(v) ? st.input.raw : UC.format(UC.convert(st.id, st.input.unit, to, v), S.sig);
+      st._filterFrom = { unit: st.input.unit, raw: st.input.raw };
+      st._filterTo = to;
+      st.input = { unit: to, raw: raw };
+    });
+  }
+
+  function setSystem(sys) {
+    if (UC.systems.indexOf(sys) < 0) sys = 'all';
+    S.system = sys;
+    alignBases();
+    applyStatic(); renderGrid(); save();
   }
 
   function setMode(st, mode) {
@@ -615,9 +696,20 @@
       return;
     }
     var panelEl = e.target.closest ? e.target.closest('.panel') : null;
-    if (!panelEl) return;
+    if (!panelEl) { closeMenus(); return; }
     var st = panelById(panelEl.dataset.id);
     if (!st) return;
+
+    /* tapping the label part of a row edits that row too */
+    var rowEl = e.target.closest('.urow');
+    if (rowEl && !e.target.closest('[data-copy]')) {
+      var rowInp = $('.u-val', rowEl);
+      if (rowInp && document.activeElement !== rowInp) {
+        rowInp.focus({ preventScroll: true });
+        try { rowInp.select(); } catch (err) { }
+        return;
+      }
+    }
 
     var copyBtn = e.target.closest('[data-copy]');
     if (copyBtn) {
@@ -641,12 +733,60 @@
     var act = e.target.closest('[data-act]');
     if (!act) return;
     var a = act.dataset.act;
+    if (a === 'menu') { toggleMenu(act, panelEl); return; }
+    closeMenus();
     if (a === 'up') movePanel(st.id, -1);
     else if (a === 'down') movePanel(st.id, 1);
     else if (a === 'remove') removePanel(st.id);
     else if (a === 'units') openUnits(st.id);
-    else if (a === 'mode-single') setMode(st, 'single');
+    else if (a === 'mode-single' || a === 'single-back') setMode(st, 'single');
     else if (a === 'mode-batch') setMode(st, 'batch');
+    else if (a === 'clear-filter') { setSystem('all'); }
+  });
+
+  /* one ⋯ menu per card: opened by its button, closed by a click outside,
+     Escape, or any action inside it */
+  function closeMenus(except) {
+    $$('.pmenu').forEach(function (m) {
+      if (m === except) return;
+      m.hidden = true;
+      var owner = m.closest('.panel');
+      var b = owner && $('[data-act="menu"]', owner);
+      if (b) b.setAttribute('aria-expanded', 'false');
+    });
+  }
+  function toggleMenu(btn, panelEl) {
+    var menu = $('.pmenu', panelEl);
+    if (!menu) return;
+    var open = menu.hidden;
+    closeMenus(menu);
+    menu.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      var first = $('button:not(:disabled)', menu);
+      if (first) first.focus({ preventScroll: true });
+    }
+  }
+  grid.addEventListener('keydown', function (e) {
+    var menu = e.target.closest ? e.target.closest('.pmenu') : null;
+    if (!menu || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End')) return;
+    var items = $$('button:not(:disabled)', menu);
+    if (!items.length) return;
+    e.preventDefault();
+    var i = items.indexOf(document.activeElement);
+    var next = e.key === 'ArrowDown' ? (items[i + 1] || items[0])
+      : e.key === 'ArrowUp' ? (items[i - 1] || items[items.length - 1])
+        : e.key === 'Home' ? items[0] : items[items.length - 1];
+    next.focus();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    var open = $$('.pmenu').filter(function (m) { return !m.hidden; })[0];
+    if (!open) return;
+    var owner = open.closest('.panel');
+    open.hidden = true;
+    var b = owner && $('[data-act="menu"]', owner);
+    if (b) { b.setAttribute('aria-expanded', 'false'); b.focus(); }
   });
 
   grid.addEventListener('focusin', function (e) {
@@ -663,6 +803,7 @@
 
     if (t.classList.contains('u-val')) {
       st.input = { unit: t.dataset.unit, raw: t.value };
+      delete st._filterFrom; delete st._filterTo;
       updateValues(panelEl, st, t);
       save();
     } else if (t.classList.contains('binput')) {
@@ -783,9 +924,17 @@
     unitCatId = catId;
     var c = UC.cat(catId);
     $('#unitTitle').textContent = T('unitTitle') + ' — ' + catLabel(c);
+    applyUnitNote();
     renderUnitList('');
     unitQ.value = '';
     if (!unitDlg.open) unitDlg.showModal();
+  }
+  function applyUnitNote() {
+    var note = $('#unitNote');
+    if (!note) return;
+    if (S.system === 'all') { note.hidden = true; note.textContent = ''; return; }
+    note.hidden = false;
+    note.textContent = tpl(T('filterPickerNote'), { sys: S.system });
   }
   function unitMatches(u, f) {
     if (!f) return true;
@@ -995,7 +1144,11 @@
       var st = panelById(catId) || addPanel(catId);
       if (st.pinned.indexOf(sym) < 0) { st.pinned.push(sym); sortPinned(st); }
       st.input = { unit: sym, raw: st.input.raw || '1' };
+      delete st._filterFrom; delete st._filterTo;
       if (st.mode === 'batch') st.batch.base = sym;
+      /* jumping to a unit the system filter would hide clears the filter */
+      var jumpU = UC.unit(catId, sym);
+      if (jumpU && S.system !== 'all' && jumpU.sys !== S.system) { S.system = 'all'; applyStatic(); }
       renderGrid(); save();
       hideResults(); qEl.value = ''; qClear.hidden = true;
       var el = $('.panel[data-id="' + catId + '"]', grid);
@@ -1009,14 +1162,12 @@
   });
   document.addEventListener('click', function (e) {
     if (!e.target.closest('.searchbox')) hideResults();
+    if (!e.target.closest('.pmenu') && !e.target.closest('[data-act="menu"]')) closeMenus();
   });
 
   /* ---------------- toolbar ---------------- */
   $$('.chip', $('.sysfilter')).forEach(function (b) {
-    b.addEventListener('click', function () {
-      S.system = b.dataset.sys;
-      applyStatic(); renderGrid(); save();
-    });
+    b.addEventListener('click', function () { setSystem(b.dataset.sys); });
   });
 
   $('#precSel').addEventListener('change', function () {
@@ -1095,6 +1246,7 @@
   /* ---------------- boot ---------------- */
   applyStatic();
   applyTheme();
+  alignBases();
   renderGrid();
 
   // expose a tiny API for end-to-end tests (read-only)

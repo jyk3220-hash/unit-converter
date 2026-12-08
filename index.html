@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>UnitLab — 공학·화공 단위변환</title>
-<meta name="description" content="SI · MKS · FPS 단위계를 한 화면에서 양방향 변환. 화공·공학 25개 항목 213개 단위, 여러 숫자 일괄 변환, 멀티 패널 대시보드.">
+<meta name="description" content="SI · MKS · FPS · CGS 단위계를 한 화면에서 양방향 변환. 화공·공학 25개 항목 213개 단위, 여러 숫자 일괄 변환, 멀티 패널 대시보드.">
 <meta name="theme-color" content="#f4f6f8">
 <meta name="color-scheme" content="light dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -80,10 +80,11 @@
   </main>
 
   <footer class="foot">
+    <div class="legend" id="legend" aria-label="단위계 배지 안내"></div>
     <p data-i18n="footer">SI 기준 · NIST SP 811 / BIPM 상수로 계산합니다. 설정과 입력값은 이 기기에만 저장됩니다.</p>
     <div class="foot-right">
       <button id="installBtn" class="linkbtn" type="button" hidden data-i18n="install">앱 설치</button>
-      <span class="ver">v1.1</span>
+      <span class="ver">v1.2</span>
     </div>
   </footer>
 </div>
@@ -114,6 +115,7 @@
   <div class="dlg-tools">
     <input id="unitQ" type="search" placeholder="단위 검색" aria-label="단위 검색" autocomplete="off">
   </div>
+  <p id="unitNote" class="dlg-note" hidden></p>
   <div class="dlg-tools dlg-tools2">
     <button id="unitAll" class="btn tiny" type="button" data-i18n="selAll">전체 선택</button>
     <button id="unitNone" class="btn tiny" type="button" data-i18n="selNone">전체 해제</button>
@@ -145,7 +147,7 @@
   <div class="app"><p style="padding:24px 0">UnitLab은 브라우저에서 바로 계산됩니다. JavaScript를 켜 주세요.</p></div>
 </noscript>
 
-<script src="units.js?v=1"></script>
-<script src="app.js?v=1"></script>
+<script src="units.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

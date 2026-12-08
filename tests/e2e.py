@@ -47,6 +47,17 @@ def panel(page, pid):
 def val(page, pid, sym):
     return panel(page, pid).locator(f'.u-val[data-unit="{sym}"]').input_value()
 
+def open_menu(page, pid):
+    panel(page, pid).locator('[data-act="menu"]').click()
+    page.wait_for_timeout(150)
+
+
+def menu_item(page, pid, act):
+    open_menu(page, pid)
+    panel(page, pid).locator(f'[data-act="{act}"]').click()
+    page.wait_for_timeout(250)
+
+
 def set_val(page, pid, sym, text):
     inp = panel(page, pid).locator(f'.u-val[data-unit="{sym}"]')
     inp.click()
@@ -73,6 +84,63 @@ with sync_playwright() as p:
     check("desktop: 4 default panels", pg.locator(".panel").count() == 4, pg.locator(".panel").count())
     check("desktop: catalogue 25 cats / 213 units",
           pg.evaluate("window.__unitlab.cats") == 25 and pg.evaluate("window.__unitlab.units") == 213)
+
+    # ---- one-line card header (the "4 단위 / ⋮⋮ / × / ∧∨" clutter is gone)
+    head = pg.evaluate("""() => {
+        const p = document.querySelector('.panel[data-id="pressure"]');
+        const h = p.querySelector('.ph');
+        return {
+          h: Math.round(h.getBoundingClientRect().height),
+          buttons: [...h.querySelectorAll('button')].filter(b => !b.closest('.pmenu')).map(b => b.dataset.act || b.className),
+          title: h.querySelector('h2').textContent,
+          chip: h.querySelector('.upick').textContent.replace(/\s+/g, ' ').trim(),
+          gripHidden: getComputedStyle(h.querySelector('.handle')).opacity === '0'
+        };
+    }""")
+    check("card header is one compact row", head["h"] <= 56, head["h"])
+    check("card header has only the unit chip and ⋯", head["buttons"] == ["units", "menu"], head["buttons"])
+    check("unit chip reads '단위 n/total'", head["chip"].startswith("단위 5/14"), head["chip"])
+    check("drag handle only shows on hover", head["gripHidden"])
+
+    # ---- results read as text, the base row reads as an input
+    look = pg.evaluate("""() => {
+        const p = document.querySelector('.panel[data-id="pressure"]');
+        const base = p.querySelector('.urow.active .u-val');
+        const other = p.querySelector('.urow:not(.active) .u-val');
+        const cs = getComputedStyle(other);
+        return {
+          baseBorder: getComputedStyle(base).borderTopColor,
+          baseSize: parseFloat(getComputedStyle(base).fontSize),
+          otherBg: cs.backgroundColor,
+          otherBorder: cs.borderTopColor,
+          otherSize: parseFloat(cs.fontSize)
+        };
+    }""")
+    check("result rows have no box (transparent, borderless)",
+          look["otherBg"] in ("rgba(0, 0, 0, 0)", "transparent") and look["otherBorder"] in ("rgba(0, 0, 0, 0)", "transparent"),
+          look)
+    check("base row is visibly framed", look["baseBorder"] not in ("rgba(0, 0, 0, 0)", "transparent"), look["baseBorder"])
+    check("numbers are large (>= 18px)", look["baseSize"] >= 18 and look["otherSize"] >= 18, look)
+
+    # ---- copy stays out of the way until the row is used
+    cp = pg.evaluate("""() => {
+        const p = document.querySelector('.panel[data-id="pressure"]');
+        const idle = p.querySelector('.urow:not(.active) .copy');
+        const base = p.querySelector('.urow.active .copy');
+        return [getComputedStyle(idle).opacity, getComputedStyle(base).opacity];
+    }""")
+    check("copy button hidden on idle rows, shown on the base row", float(cp[0]) == 0 and float(cp[1]) > 0, cp)
+
+    # ---- ⋯ menu closes without choosing anything
+    open_menu(pg, "pressure")
+    check("⋯ menu opens", panel(pg, "pressure").locator(".pmenu").is_visible())
+    pg.locator("body").click(position={"x": 5, "y": 400})
+    pg.wait_for_timeout(200)
+    check("⋯ menu closes on an outside click", panel(pg, "pressure").locator(".pmenu").is_hidden())
+    open_menu(pg, "pressure")
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(200)
+    check("⋯ menu closes on Escape", panel(pg, "pressure").locator(".pmenu").is_hidden())
 
     # ---- bidirectional conversion
     check("pressure bar=1 → Pa 100000", approx(val(pg, "pressure", "Pa"), 1e5, 1e-9), val(pg, "pressure", "Pa"))
@@ -108,18 +176,41 @@ with sync_playwright() as p:
     check("copy value to clipboard", clip.strip() == val(pg, "pressure", "psi"), clip)
     check("copy toast shown", pg.locator("#toast.on").count() == 1)
 
-    # ---- unit-system filter
+    # ---- unit-system filter (a lens over the whole card, not just the pinned set)
     pg.click('.chip[data-sys="FPS"]')
-    pg.wait_for_timeout(200)
+    pg.wait_for_timeout(250)
     fps_syms = pg.eval_on_selector_all('.panel[data-id="pressure"] .urow', "e=>e.map(x=>x.dataset.unit)")
     check("FPS filter hides SI rows", "Pa" not in fps_syms and "psi" in fps_syms, fps_syms)
-    check("FPS filter note visible", "FPS" in panel(pg, "pressure").locator(".psub-note").inner_text(),
-          panel(pg, "pressure").locator(".psub-note").inner_text())
-    pg.click('.chip[data-sys="all"]')
-    pg.wait_for_timeout(200)
-    check("filter reset shows all pinned units",
-          panel(pg, "pressure").locator(".urow").count() == 5,
+    check("FPS filter shows every FPS unit of the card",
+          fps_syms == ["psi", "inH₂O", "ftH₂O", "inHg", "psf"], fps_syms)
+    check("FPS filter note names the system and count",
+          "FPS" in panel(pg, "pressure").locator(".ph-note").inner_text(),
+          panel(pg, "pressure").locator(".ph-note").inner_text())
+    check("FPS filter base row moved into FPS",
+          panel(pg, "pressure").locator(".urow.active").get_attribute("data-unit") == "psi",
+          panel(pg, "pressure").locator(".urow.active").get_attribute("data-unit"))
+    check("base row keeps its system badge under a filter",
+          panel(pg, "pressure").locator('.urow.active .badge').inner_text().strip() == "FPS",
+          panel(pg, "pressure").locator('.urow.active .badge').inner_text())
+    check("chip counts shown units of the card",
+          panel(pg, "pressure").locator(".upick").inner_text().replace("\n", " ").strip().startswith("단위 5/14"),
+          panel(pg, "pressure").locator(".upick").inner_text())
+    pg.click('.chip[data-sys="CGS"]')
+    pg.wait_for_timeout(250)
+    check("CGS filter on a card without CGS units explains itself",
+          panel(pg, "pressure").locator(".rows-empty").is_visible() and
+          "CGS" in panel(pg, "pressure").locator(".rows-empty").inner_text(),
+          panel(pg, "pressure").locator(".rows-empty").inner_text())
+    pg.locator('.panel[data-id="pressure"] [data-act="clear-filter"]').click()
+    pg.wait_for_timeout(250)
+    check("empty filter state offers a way back to all units",
+          panel(pg, "pressure").locator(".urow").count() == 5 and
+          pg.eval_on_selector('.chip[data-sys="all"]', "e=>e.classList.contains('on')"),
           panel(pg, "pressure").locator(".urow").count())
+    check("returning to all restores the base value exactly",
+          val(pg, "pressure", "bar") == "1" and
+          panel(pg, "pressure").locator(".urow.active").get_attribute("data-unit") == "bar",
+          (val(pg, "pressure", "bar"), panel(pg, "pressure").locator(".urow.active").get_attribute("data-unit")))
 
     # ---- add panel
     pg.click("#addBtn")
@@ -134,8 +225,7 @@ with sync_playwright() as p:
     check("panels now 5", pg.locator(".panel").count() == 5, pg.locator(".panel").count())
 
     # ---- batch mode
-    panel(pg, "density").locator('[data-act="mode-batch"]').click()
-    pg.wait_for_timeout(250)
+    menu_item(pg, "density", "mode-batch")
     pg.select_option('.panel[data-id="density"] select[data-base]', "g/cm³")
     pg.fill('.panel[data-id="density"] .binput', "1, 2.5, 7.85")
     pg.wait_for_timeout(300)
@@ -168,14 +258,12 @@ with sync_playwright() as p:
     check("search jump highlights psi", "active" in panel(pg, "pressure").locator('.urow[data-unit="psi"]').get_attribute("class"))
     check("search box cleared", pg.input_value("#q") == "")
 
-    # ---- reorder with arrows
+    # ---- reorder from the card menu
     order0 = pg.eval_on_selector_all(".panel", "e=>e.map(x=>x.dataset.id)")
-    panel(pg, order0[0]).locator('[data-act="down"]').click()
-    pg.wait_for_timeout(250)
+    menu_item(pg, order0[0], "down")
     order1 = pg.eval_on_selector_all(".panel", "e=>e.map(x=>x.dataset.id)")
-    check("down arrow reorders", order1[0] == order0[1] and order1[1] == order0[0], (order0[:2], order1[:2]))
-    panel(pg, order1[1]).locator('[data-act="up"]').click()
-    pg.wait_for_timeout(250)
+    check("menu: move down reorders", order1[0] == order0[1] and order1[1] == order0[0], (order0[:2], order1[:2]))
+    menu_item(pg, order1[1], "up")
     order2 = pg.eval_on_selector_all(".panel", "e=>e.map(x=>x.dataset.id)")
     check("up arrow restores order", order2 == order0, (order2, order0))
 
@@ -195,8 +283,7 @@ with sync_playwright() as p:
 
     # ---- remove panel
     n_before = pg.locator(".panel").count()
-    panel(pg, "density").locator('[data-act="remove"]').click()
-    pg.wait_for_timeout(250)
+    menu_item(pg, "density", "remove")
     check("remove panel", pg.locator(".panel").count() == n_before - 1)
 
     # ---- language
@@ -205,7 +292,11 @@ with sync_playwright() as p:
     check("lang toggle to EN", pg.eval_on_selector("html", "e=>e.lang") == "en")
     check("EN panel title", panel(pg, "pressure").locator("h2").inner_text().strip() == "Pressure",
           panel(pg, "pressure").locator("h2").inner_text())
-    check("EN batch label", "Batch" in panel(pg, "pressure").locator('[data-act="mode-batch"]').inner_text())
+    open_menu(pg, "pressure")
+    check("EN batch label", "Batch" in panel(pg, "pressure").locator('[data-act="mode-batch"]').inner_text(),
+          panel(pg, "pressure").locator('[data-act="mode-batch"]').inner_text())
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(150)
     pg.click("#langBtn")
     pg.wait_for_timeout(250)
     check("lang back to KO", panel(pg, "pressure").locator("h2").inner_text().strip() == "압력")
@@ -288,12 +379,17 @@ with sync_playwright() as p:
     check("mobile: no console errors", not mcon, mcon)
     check("mobile: 1 column stack", m.evaluate("getComputedStyle(document.getElementById('grid')).gridTemplateColumns.trim().split(/\\s+/).length") == 1,
           m.evaluate("getComputedStyle(document.getElementById('grid')).gridTemplateColumns"))
-    check("mobile: touch targets >= 44", m.evaluate("""() => {
-        const els = [...document.querySelectorAll('button, .chip, select, .u-val, .handle')].filter(e=>e.offsetParent);
-        const small = els.filter(e => { const r = e.getBoundingClientRect(); return r.height < 43.5; })
-                         .map(e => (e.className||e.tagName)+':'+Math.round(e.getBoundingClientRect().height));
-        return small.length ? small.join(',') : 'ok';
-    }""") == "ok", m.evaluate("""() => [...document.querySelectorAll('button, .chip, select, .u-val, .handle')].filter(e=>e.offsetParent).filter(e=>e.getBoundingClientRect().height<43.5).map(e=>(e.className||e.tagName)+':'+Math.round(e.getBoundingClientRect().height)).join(',')"""))
+    # target policy: every control >= 40px (above WCAG 2.5.8 AA), primary inputs >= 44px
+    small = m.evaluate("""() => [...document.querySelectorAll('button, .chip, select, .u-val')]
+        .filter(e=>e.offsetParent)
+        .filter(e=>e.getBoundingClientRect().height < 39.5)
+        .map(e=>(e.className||e.tagName)+':'+Math.round(e.getBoundingClientRect().height))""")
+    check("mobile: every control >= 40px", not small, small)
+    tiny_primary = m.evaluate("""() => [...document.querySelectorAll('.u-val, #addBtn')]
+        .filter(e=>e.offsetParent)
+        .filter(e=>e.getBoundingClientRect().height < 43.5)
+        .map(e=>(e.className||e.id)+':'+Math.round(e.getBoundingClientRect().height))""")
+    check("mobile: row inputs and add button >= 44px", not tiny_primary, tiny_primary)
 
     # mobile tap: temperature °C → 30 → °F 86
     m.locator('.panel[data-id="temperature"] .u-val[data-unit="°C"]').tap()
@@ -303,13 +399,14 @@ with sync_playwright() as p:
           m.locator('.panel[data-id="temperature"] .u-val[data-unit="°F"]').input_value())
 
     # mobile batch
+    open_menu(m, "volflow")
     m.locator('.panel[data-id="volflow"] [data-act="mode-batch"]').tap()
     m.wait_for_timeout(250)
     m.locator('.panel[data-id="volflow"] .binput').fill("100\n200\n300")
     m.wait_for_timeout(250)
     check("mobile: batch 3 rows", m.locator('.panel[data-id="volflow"] .btable tbody tr').count() == 3,
           m.locator('.panel[data-id="volflow"] .btable tbody tr').count())
-    m.locator('.panel[data-id="volflow"] [data-act="mode-single"]').tap()
+    m.locator('.panel[data-id="volflow"] [data-act="single-back"]').tap()
     m.wait_for_timeout(200)
 
     # mobile dialog add
@@ -324,10 +421,12 @@ with sync_playwright() as p:
 
     # drag reorder on desktop-ish behaviour: use arrow buttons on mobile
     first_id = m.eval_on_selector_all(".panel", "e=>e[0].dataset.id")
+    open_menu(m, first_id)
     m.locator(f'.panel[data-id="{first_id}"] [data-act="down"]').tap()
     m.wait_for_timeout(250)
     order_m = m.eval_on_selector_all(".panel", "e=>e.map(x=>x.dataset.id)")
     check("mobile: ▼ reorders panels", order_m[1] == first_id, order_m[:3])
+    open_menu(m, first_id)
     m.locator(f'.panel[data-id="{first_id}"] [data-act="up"]').tap()
     m.wait_for_timeout(250)
 

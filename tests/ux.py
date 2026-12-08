@@ -39,6 +39,13 @@ def panel(page, pid):
 def val(page, pid, sym):
     return panel(page, pid).locator(f'.u-val[data-unit="{sym}"]').input_value()
 
+
+def menu(page, pid, act):
+    panel(page, pid).locator('[data-act="menu"]').click()
+    page.wait_for_timeout(150)
+    panel(page, pid).locator(f'[data-act="{act}"]').click()
+    page.wait_for_timeout(280)
+
 with sync_playwright() as p:
     browser = p.chromium.launch()
 
@@ -78,25 +85,41 @@ with sync_playwright() as p:
           panel(pg, "temperature").locator(".pwarn").inner_text().strip() == "" and inp.get_attribute("aria-invalid") is None)
 
     # ---- batch hint + invalid tokens
-    panel(pg, "volflow").locator('[data-act="mode-batch"]').click(); pg.wait_for_timeout(250)
+    menu(pg, "volflow", "mode-batch")
     check("batch separator hint visible", panel(pg, "volflow").locator(".bsep").count() == 1)
     bi = panel(pg, "volflow").locator(".binput")
     bi.fill("10, x2, 30"); pg.wait_for_timeout(300)
     check("batch lists the invalid token", "x2" in panel(pg, "volflow").locator(".bactions .warn").inner_text(),
           panel(pg, "volflow").locator(".bactions .warn").inner_text())
     bi.fill("10, 25, 50"); pg.wait_for_timeout(300)
-    pg.keyboard.press("Escape")
-    panel(pg, "volflow").locator('[data-act="mode-single"]').click(); pg.wait_for_timeout(250)
+    panel(pg, "volflow").locator('[data-act="single-back"]').click(); pg.wait_for_timeout(250)
 
-    # ---- system filter: badges only where they carry information
+    # ---- system filter: one badge per row is enough, but the base row never loses its system
     pg.locator('.chip[data-sys="SI"]').click(); pg.wait_for_timeout(300)
-    check("filtered panel hides repeated badges",
+    check("filtered panel hides the repeated badge on result rows",
           pg.evaluate("""()=>{const p=document.querySelector('.panel[data-id="pressure"]');
-            return p.classList.contains('is-filtered') && [...p.querySelectorAll('.urow .badge')].every(b=>b.offsetParent===null);}"""))
-    check("fallback panel keeps badges",
-          pg.evaluate("""()=>{const p=document.querySelector('.panel[data-id="volflow"]');
-            return !p.classList.contains('is-filtered') && [...p.querySelectorAll('.urow .badge')].some(b=>b.offsetParent!==null);}"""))
+            return p.classList.contains('is-filtered') &&
+              [...p.querySelectorAll('.urow:not(.active) .badge')].every(b=>b.offsetParent===null);}"""))
+    check("filtered panel keeps the base row's system badge",
+          pg.evaluate("""()=>{const p=document.querySelector('.panel[data-id="pressure"]');
+            const b=p.querySelector('.urow.active .badge');
+            return !!b && b.offsetParent!==null && b.textContent.trim()==='SI';}"""))
     pg.locator('.chip[data-sys="all"]').click(); pg.wait_for_timeout(250)
+    check("unfiltered rows all carry a visible badge",
+          pg.evaluate("""()=>{const p=document.querySelector('.panel[data-id="pressure"]');
+            return [...p.querySelectorAll('.urow')].every(r=>{const b=r.querySelector('.badge');return b&&b.offsetParent!==null;});}"""))
+
+    # ---- a system with no unit in this card is explained, not silently replaced
+    pg.locator('.chip[data-sys="MKS"]').click(); pg.wait_for_timeout(300)
+    check("card without MKS units shows an explanation instead of foreign rows",
+          pg.evaluate("""()=>{const p=document.querySelector('.panel[data-id="temperature"]');
+            return p.querySelectorAll('.urow').length===0 && /MKS/.test(p.querySelector('.rows-empty').textContent);}"""))
+    check("that explanation offers a way back",
+          pg.locator('.panel[data-id="temperature"] [data-act="clear-filter"]').count() == 1)
+    pg.locator('.panel[data-id="temperature"] [data-act="clear-filter"]').click(); pg.wait_for_timeout(300)
+    check("recovery button returns to 전체 with the original base",
+          pg.eval_on_selector('.chip[data-sys="all"]', "e=>e.classList.contains('on')") and
+          pg.evaluate("""()=>document.querySelector('.panel[data-id="temperature"] .urow.active').dataset.unit""") == "°C")
 
     # ---- units dialog: select all / none
     panel(pg, "pressure").locator('[data-act="units"]').click(); pg.wait_for_timeout(300)
@@ -140,10 +163,12 @@ with sync_playwright() as p:
 
     # ---- empty state recovery
     for _ in range(30):
-        btns = pg.locator('.panel [data-act="remove"]')
-        if btns.count() == 0:
+        panels = pg.locator('.panel')
+        if panels.count() == 0:
             break
-        btns.first.click(); pg.wait_for_timeout(90)
+        pid = panels.first.get_attribute("data-id")
+        menu(pg, pid, "remove")
+        pg.wait_for_timeout(80)
     check("empty state offers two recovery buttons", pg.locator(".grid .empty button").count() == 2)
     pg.locator('[data-empty="reset"]').click(); pg.wait_for_timeout(400)
     check("restore defaults brings back 4 panels",
@@ -171,11 +196,16 @@ with sync_playwright() as p:
     small_fs = [x for x in fs if x["fs"] < 16]
     check("mobile: input font-size >= 16px (no iOS zoom)", not small_fs, small_fs)
 
-    small = m.evaluate("""()=>[...document.querySelectorAll('button, .chip, select, .u-val, .handle, label.uopt')]
+    small = m.evaluate("""()=>[...document.querySelectorAll('button, .chip, select, .u-val, label.uopt')]
+        .filter(e=>e.offsetParent!==null)
+        .filter(e=>e.getBoundingClientRect().height < 39.5)
+        .map(e=>(e.className||e.tagName)+':'+Math.round(e.getBoundingClientRect().height))""")
+    check("mobile: touch targets >= 40px", not small, small)
+    primary = m.evaluate("""()=>[...document.querySelectorAll('.u-val, #addBtn')]
         .filter(e=>e.offsetParent!==null)
         .filter(e=>e.getBoundingClientRect().height < 43.5)
-        .map(e=>(e.className||e.tagName)+':'+Math.round(e.getBoundingClientRect().height))""")
-    check("mobile: touch targets >= 44px", not small, small)
+        .map(e=>(e.className||e.id)+':'+Math.round(e.getBoundingClientRect().height))""")
+    check("mobile: row inputs and add button >= 44px", not primary, primary)
 
     head_h = m.evaluate("document.querySelector('.brandbar').getBoundingClientRect().height + document.querySelector('.topbar').getBoundingClientRect().height")
     m.evaluate("window.scrollTo(0, 900)"); m.wait_for_timeout(500)

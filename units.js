@@ -35,6 +35,28 @@
   C.TORR = C.ATM / 760;            // torr = 1/760 atm (exact by definition)
   Object.freeze(C);
 
+  /* ---------- unit systems ----------
+   * Every unit carries the system it belongs to. The badge answers one question:
+   * "which family is this unit defined in?" The rule is the base-unit family.
+   *
+   *   SI      metre·kilogram·second·kelvin·mol, SI prefixes and SI derived units
+   *           → m, km, mm, µm, kg, m/s, N, Pa, J, W, Hz, rad, K, °C, eV
+   *   CGS     centimetre·gram·second family
+   *           → cm, g, mg, cm², cm³, cm/s, cm²/s, cm³/s, dyn, erg, P, cP, Gal, g/cm³
+   *   MKS     metric engineering practice outside SI: kilogram-force, calorie, litre,
+   *           bar, metric horsepower, watt-hour, and per-minute/hour metric rates
+   *           → kgf, cal, kcal, L, mL, bar, mmHg, hp (metric), Wh, t, km/h, m³/h, kg/h
+   *   FPS     foot·pound·second family → in, ft, lbm, slug, psi, BTU, hp (mech), °F, °R
+   *   Common  belongs to no single family → atm, torr, min, h, d, deg, rpm, knot, ha, bbl
+   *
+   * A unit built from more than one family follows this order: litre, minute or hour
+   * present → MKS (L/min, m³/h, kg/h, mol/L); otherwise the family of its defining unit
+   * (J/(g·°C) is SI because it is a joule, cal/(g·°C) is CGS because it is a calorie).
+   * Length/mass keep cm and g with CGS and m and kg with SI: 1 cm is the CGS base unit,
+   * 1 mm is the SI millimetre. °C is SI (a derived unit with a shifted zero) and K is the
+   * SI base unit; °F and °R are the FPS temperature scale. tests/accuracy.test.cjs
+   * checks this table unit by unit.
+   */
   function U(sym, ko, en, sys, f, al) {
     return { sym: sym, ko: ko, en: en, sys: sys, f: f, al: al || [] };
   }
@@ -51,7 +73,7 @@
       units: [
         U('m', '미터', 'meter', 'SI', 1),
         U('km', '킬로미터', 'kilometer', 'SI', 1000),
-        U('cm', '센티미터', 'centimeter', 'SI', 0.01),
+        U('cm', '센티미터', 'centimeter', 'CGS', 0.01),
         U('mm', '밀리미터', 'millimeter', 'SI', 0.001),
         U('µm', '마이크로미터', 'micrometer', 'SI', 1e-6, ['um', 'micron', '마이크론']),
         U('nm', '나노미터', 'nanometer', 'SI', 1e-9),
@@ -69,9 +91,9 @@
       defaults: ['kg', 'g', 't', 'lbm', 'oz'],
       units: [
         U('kg', '킬로그램', 'kilogram', 'SI', 1),
-        U('g', '그램', 'gram', 'SI', 0.001),
-        U('mg', '밀리그램', 'milligram', 'SI', 1e-6),
-        U('µg', '마이크로그램', 'microgram', 'SI', 1e-9),
+        U('g', '그램', 'gram', 'CGS', 0.001),
+        U('mg', '밀리그램', 'milligram', 'CGS', 1e-6),
+        U('µg', '마이크로그램', 'microgram', 'CGS', 1e-9),
         U('t', '톤(미터법)', 'metric ton', 'MKS', 1000, ['tonne', '톤']),
         U('lbm', '파운드(질량)', 'pound-mass', 'FPS', C.LB, ['lb', 'pound', '파운드']),
         U('oz', '온스', 'ounce', 'FPS', C.LB / 16),
@@ -86,7 +108,7 @@
       defaults: ['m²', 'cm²', 'ft²', 'in²'],
       units: [
         U('m²', '제곱미터', 'square meter', 'SI', 1),
-        U('cm²', '제곱센티미터', 'square centimeter', 'SI', 1e-4),
+        U('cm²', '제곱센티미터', 'square centimeter', 'CGS', 1e-4),
         U('mm²', '제곱밀리미터', 'square millimeter', 'SI', 1e-6),
         U('km²', '제곱킬로미터', 'square kilometer', 'SI', 1e6),
         U('ha', '헥타르', 'hectare', 'Common', 1e4),
@@ -105,7 +127,7 @@
         U('L', '리터', 'liter', 'MKS', 0.001, ['l', 'liter', 'litre', '리터']),
         U('mL', '밀리리터', 'milliliter', 'MKS', 1e-6, ['ml']),
         U('cm³', '세제곱센티미터', 'cubic centimeter', 'CGS', 1e-6, ['cc', 'ccm']),
-        U('mm³', '세제곱밀리미터', 'cubic millimeter', 'CGS', 1e-9),
+        U('mm³', '세제곱밀리미터', 'cubic millimeter', 'SI', 1e-9),
         U('ft³', '세제곱피트', 'cubic foot', 'FPS', C.FT * C.FT * C.FT),
         U('in³', '세제곱인치', 'cubic inch', 'FPS', C.IN * C.IN * C.IN),
         U('gal (US)', '미국 갤런', 'US gallon', 'FPS', C.GAL_US),
@@ -151,7 +173,7 @@
       defaults: ['m/s', 'km/h', 'mph', 'ft/s'],
       units: [
         U('m/s', '미터 매 초', 'meter per second', 'SI', 1),
-        U('km/h', '킬로미터 매 시', 'kilometer per hour', 'Common', 1 / 3.6, ['kph']),
+        U('km/h', '킬로미터 매 시', 'kilometer per hour', 'MKS', 1 / 3.6, ['kph']),
         U('mph', '마일 매 시', 'mile per hour', 'FPS', 0.44704),
         U('ft/s', '피트 매 초', 'foot per second', 'FPS', C.FT, ['fps']),
         U('ft/min', '피트 매 분', 'foot per minute', 'FPS', C.FT / 60, ['fpm']),
@@ -215,7 +237,7 @@
       defaults: ['kg/m³', 'g/cm³', 'kg/L', 'lbm/ft³'],
       units: [
         U('kg/m³', '킬로그램 매 세제곱미터', 'kilogram per cubic meter', 'SI', 1),
-        U('g/cm³', '그램 매 세제곱센티미터', 'gram per cubic centimeter', 'MKS', 1000),
+        U('g/cm³', '그램 매 세제곱센티미터', 'gram per cubic centimeter', 'CGS', 1000),
         U('kg/L', '킬로그램 매 리터', 'kilogram per liter', 'MKS', 1000),
         U('g/L', '그램 매 리터', 'gram per liter', 'MKS', 1),
         U('g/mL', '그램 매 밀리리터', 'gram per milliliter', 'MKS', 1000),
@@ -249,9 +271,9 @@
       defaults: ['kg/h', 'kg/s', 't/h', 'lbm/h'],
       units: [
         U('kg/s', '킬로그램 매 초', 'kilogram per second', 'SI', 1),
-        U('kg/min', '킬로그램 매 분', 'kilogram per minute', 'SI', 1 / 60),
-        U('kg/h', '킬로그램 매 시', 'kilogram per hour', 'SI', 1 / 3600),
-        U('g/s', '그램 매 초', 'gram per second', 'SI', 0.001),
+        U('kg/min', '킬로그램 매 분', 'kilogram per minute', 'MKS', 1 / 60),
+        U('kg/h', '킬로그램 매 시', 'kilogram per hour', 'MKS', 1 / 3600),
+        U('g/s', '그램 매 초', 'gram per second', 'CGS', 0.001),
         U('t/h', '톤 매 시', 'metric ton per hour', 'MKS', 1000 / 3600),
         U('lbm/s', '파운드 매 초', 'pound per second', 'FPS', C.LB),
         U('lbm/min', '파운드 매 분', 'pound per minute', 'FPS', C.LB / 60),
@@ -267,7 +289,7 @@
         U('mPa·s', '밀리파스칼초', 'millipascal second', 'SI', 0.001),
         U('µPa·s', '마이크로파스칼초', 'micropascal second', 'SI', 1e-6),
         U('P', '푸아즈', 'poise', 'CGS', 0.1),
-        U('cP', '센티푸아즈', 'centipoise', 'MKS', 0.001),
+        U('cP', '센티푸아즈', 'centipoise', 'CGS', 0.001),
         U('kgf·s/m²', '제곱미터당 킬로그램힘초', 'kilogram-force second per square meter', 'MKS', C.G0),
         U('lbm/(ft·s)', '파운드 매 피트초', 'pound per foot second', 'FPS', C.LB / C.FT),
         U('lbm/(ft·h)', '파운드 매 피트시', 'pound per foot hour', 'FPS', C.LB / C.FT / 3600),
@@ -279,7 +301,7 @@
       defaults: ['mm²/s', 'm²/s', 'cm²/s', 'ft²/s'],
       units: [
         U('m²/s', '제곱미터 매 초', 'square meter per second', 'SI', 1),
-        U('mm²/s', '제곱밀리미터 매 초', 'square millimeter per second', 'MKS', 1e-6, ['cSt', 'cst']),
+        U('mm²/s', '제곱밀리미터 매 초', 'square millimeter per second', 'SI', 1e-6, ['cSt', 'cst']),
         U('cm²/s', '제곱센티미터 매 초', 'square centimeter per second', 'CGS', 1e-4, ['St', 'stokes']),
         U('ft²/s', '제곱피트 매 초', 'square foot per second', 'FPS', C.FT * C.FT),
         U('ft²/h', '제곱피트 매 시', 'square foot per hour', 'FPS', C.FT * C.FT / 3600),
@@ -317,8 +339,8 @@
       units: [
         U('J/(kg·K)', '줄 매 킬로그램켈빈', 'joule per kilogram kelvin', 'SI', 1),
         U('kJ/(kg·K)', '킬로줄 매 킬로그램켈빈', 'kilojoule per kilogram kelvin', 'SI', 1000),
-        U('J/(g·°C)', '줄 매 그램섭씨', 'joule per gram celsius', 'MKS', 1000),
-        U('cal/(g·°C)', '칼로리 매 그램섭씨', 'calorie per gram celsius', 'MKS', 1000 * C.CAL_TH),
+        U('J/(g·°C)', '줄 매 그램섭씨', 'joule per gram celsius', 'SI', 1000),
+        U('cal/(g·°C)', '칼로리 매 그램섭씨', 'calorie per gram celsius', 'CGS', 1000 * C.CAL_TH),
         U('kcal/(kg·°C)', '킬로칼로리 매 킬로그램섭씨', 'kilocalorie per kilogram celsius', 'MKS', 1000 * C.CAL_IT),
         U('BTU/(lbm·°F)', 'BTU 매 파운드화씨', 'BTU per pound fahrenheit', 'FPS', C.BTU_IT / C.LB * 1.8)
       ]
@@ -520,9 +542,19 @@
     return { cats: cats, units: units };
   }
 
+  /* what each badge means — shown as a tooltip and in the help dialog */
+  var SYS_INFO = {
+    SI: { ko: '국제단위계', en: 'International System', note: 'm · kg · s · K · mol', noteEn: 'metre, kilogram, second', shortKo: '국제단위계', shortEn: 'SI' },
+    MKS: { ko: '미터법 실무 단위', en: 'Metric engineering', note: 'kgf · cal · L · bar · h', noteEn: 'kgf, calorie, litre, bar, hour', shortKo: '실무 미터법', shortEn: 'metric' },
+    CGS: { ko: 'cm·g·s 계열', en: 'Centimetre–gram–second', note: 'dyn · erg · P · Gal', noteEn: 'dyne, erg, poise, gal', shortKo: 'cm·g·s', shortEn: 'cm·g·s' },
+    FPS: { ko: '피트·파운드·초 계열', en: 'Foot–pound–second', note: 'ft · lbm · psi · BTU', noteEn: 'foot, pound, psi, BTU', shortKo: '피트·파운드·초', shortEn: 'ft·lb·s' },
+    Common: { ko: '계열 공통 관용 단위', en: 'Common (no single system)', note: 'atm · min · ° · rpm', noteEn: 'atm, minute, degree, rpm', shortKo: '계열 공통', shortEn: 'common' }
+  };
+
   var UC = {
     C: C,
     cats: CATS,
+    sysInfo: SYS_INFO,
     byId: BY_ID,
     cat: cat,
     unit: unit,

@@ -164,6 +164,324 @@ for (const k of Object.keys(F)) {
 }
 
 /* ------------------------------------------------------------------ *
+ * 1b. Unit-system classification — every one of the 213 units against a
+ *     hand-written table, independent of units.js.
+ *
+ *     Rule (documented in units.js): a unit belongs to the family of the
+ *     unit it is defined from; a compound of several families follows
+ *     L / min / h -> MKS, otherwise its defining unit.
+ *       SI      metre·kilogram·second·kelvin·mol, SI prefixes, SI derived units
+ *       CGS     centimetre·gram·second family: cm, g, cm², cm³, dyn, erg, P, cP, Gal
+ *       MKS     metric engineering outside SI: kgf, cal, L, bar, mmHg, hp (metric),
+ *               Wh, t, and per-minute / per-hour metric rates
+ *       FPS     foot·pound·second
+ *       Common  no single family: atm, torr, min/h, deg, rpm, knot, ha, bbl
+ * ------------------------------------------------------------------ */
+const SYS = {
+  length: {
+    'm': 'SI',
+    'km': 'SI',
+    'cm': 'CGS',
+    'mm': 'SI',
+    'µm': 'SI',
+    'nm': 'SI',
+    'Å': 'Common',
+    'in': 'FPS',
+    'ft': 'FPS',
+    'yd': 'FPS',
+    'mi': 'FPS',
+    'nmi': 'Common',
+    'mil': 'FPS'
+  },
+  mass: {
+    'kg': 'SI',
+    'g': 'CGS',
+    'mg': 'CGS',
+    'µg': 'CGS',
+    't': 'MKS',
+    'lbm': 'FPS',
+    'oz': 'FPS',
+    'slug': 'FPS',
+    'gr': 'FPS',
+    'ton(US)': 'FPS',
+    'ton(UK)': 'FPS'
+  },
+  area: {
+    'm²': 'SI',
+    'cm²': 'CGS',
+    'mm²': 'SI',
+    'km²': 'SI',
+    'ha': 'Common',
+    'in²': 'FPS',
+    'ft²': 'FPS',
+    'yd²': 'FPS',
+    'acre': 'FPS',
+    'mi²': 'FPS'
+  },
+  volume: {
+    'm³': 'SI',
+    'L': 'MKS',
+    'mL': 'MKS',
+    'cm³': 'CGS',
+    'mm³': 'SI',
+    'ft³': 'FPS',
+    'in³': 'FPS',
+    'gal (US)': 'FPS',
+    'gal (UK)': 'FPS',
+    'qt (US)': 'FPS',
+    'pt (US)': 'FPS',
+    'fl oz (US)': 'FPS',
+    'bbl (oil)': 'Common'
+  },
+  temperature: {
+    '°C': 'SI',
+    '°F': 'FPS',
+    'K': 'SI',
+    '°R': 'FPS'
+  },
+  pressure: {
+    'Pa': 'SI',
+    'kPa': 'SI',
+    'MPa': 'SI',
+    'bar': 'MKS',
+    'mbar': 'MKS',
+    'atm': 'Common',
+    'torr': 'Common',
+    'mmHg': 'MKS',
+    'psi': 'FPS',
+    'kgf/cm²': 'MKS',
+    'inH₂O': 'FPS',
+    'ftH₂O': 'FPS',
+    'inHg': 'FPS',
+    'psf': 'FPS'
+  },
+  velocity: {
+    'm/s': 'SI',
+    'km/h': 'MKS',
+    'mph': 'FPS',
+    'ft/s': 'FPS',
+    'ft/min': 'FPS',
+    'knot': 'Common',
+    'cm/s': 'CGS'
+  },
+  force: {
+    'N': 'SI',
+    'kN': 'SI',
+    'dyn': 'CGS',
+    'kgf': 'MKS',
+    'lbf': 'FPS',
+    'kip': 'FPS',
+    'pdl': 'FPS',
+    'ozf': 'FPS'
+  },
+  energy: {
+    'J': 'SI',
+    'kJ': 'SI',
+    'MJ': 'SI',
+    'cal (th)': 'MKS',
+    'kcal (th)': 'MKS',
+    'cal (IT)': 'MKS',
+    'kcal (IT)': 'MKS',
+    'BTU (IT)': 'FPS',
+    'BTU (th)': 'FPS',
+    'Wh': 'MKS',
+    'kWh': 'MKS',
+    'eV': 'SI',
+    'erg': 'CGS',
+    'ft·lbf': 'FPS'
+  },
+  power: {
+    'W': 'SI',
+    'kW': 'SI',
+    'MW': 'SI',
+    'hp (mech)': 'FPS',
+    'hp (metric)': 'MKS',
+    'BTU/h': 'FPS',
+    'kcal/h': 'MKS',
+    'cal/s': 'MKS',
+    'ft·lbf/s': 'FPS',
+    'erg/s': 'CGS',
+    'TR': 'Common'
+  },
+  density: {
+    'kg/m³': 'SI',
+    'g/cm³': 'CGS',
+    'kg/L': 'MKS',
+    'g/L': 'MKS',
+    'g/mL': 'MKS',
+    'lbm/ft³': 'FPS',
+    'lbm/in³': 'FPS',
+    'lbm/gal (US)': 'FPS',
+    'lbm/gal (UK)': 'FPS'
+  },
+  volflow: {
+    'm³/s': 'SI',
+    'm³/h': 'MKS',
+    'L/s': 'MKS',
+    'L/min': 'MKS',
+    'L/h': 'MKS',
+    'mL/min': 'MKS',
+    'cm³/s': 'CGS',
+    'ft³/s': 'FPS',
+    'ft³/min': 'FPS',
+    'ft³/h': 'FPS',
+    'gal/min (US)': 'FPS',
+    'gal/h (US)': 'FPS',
+    'bbl/day': 'Common'
+  },
+  massflow: {
+    'kg/s': 'SI',
+    'kg/min': 'MKS',
+    'kg/h': 'MKS',
+    'g/s': 'CGS',
+    't/h': 'MKS',
+    'lbm/s': 'FPS',
+    'lbm/min': 'FPS',
+    'lbm/h': 'FPS',
+    'ton(US)/h': 'FPS'
+  },
+  dynvisc: {
+    'Pa·s': 'SI',
+    'mPa·s': 'SI',
+    'µPa·s': 'SI',
+    'P': 'CGS',
+    'cP': 'CGS',
+    'kgf·s/m²': 'MKS',
+    'lbm/(ft·s)': 'FPS',
+    'lbm/(ft·h)': 'FPS',
+    'lbf·s/ft²': 'FPS'
+  },
+  kinvisc: {
+    'm²/s': 'SI',
+    'mm²/s': 'SI',
+    'cm²/s': 'CGS',
+    'ft²/s': 'FPS',
+    'ft²/h': 'FPS',
+    'in²/s': 'FPS'
+  },
+  htc: {
+    'W/(m²·K)': 'SI',
+    'kW/(m²·K)': 'SI',
+    'cal/(s·cm²·°C)': 'CGS',
+    'kcal/(h·m²·°C)': 'MKS',
+    'BTU/(h·ft²·°F)': 'FPS',
+    'BTU/(h·ft²·°R)': 'FPS'
+  },
+  thermcond: {
+    'W/(m·K)': 'SI',
+    'mW/(m·K)': 'SI',
+    'W/(cm·°C)': 'CGS',
+    'cal/(s·cm·°C)': 'CGS',
+    'kcal/(h·m·°C)': 'MKS',
+    'BTU/(h·ft·°F)': 'FPS',
+    'BTU·in/(h·ft²·°F)': 'FPS'
+  },
+  spheat: {
+    'J/(kg·K)': 'SI',
+    'kJ/(kg·K)': 'SI',
+    'J/(g·°C)': 'SI',
+    'cal/(g·°C)': 'CGS',
+    'kcal/(kg·°C)': 'MKS',
+    'BTU/(lbm·°F)': 'FPS'
+  },
+  concentration: {
+    'mol/m³': 'SI',
+    'mol/L': 'MKS',
+    'mmol/L': 'MKS',
+    'µmol/L': 'MKS',
+    'kmol/m³': 'SI'
+  },
+  torque: {
+    'N·m': 'SI',
+    'kN·m': 'SI',
+    'kgf·m': 'MKS',
+    'kgf·cm': 'MKS',
+    'lbf·ft': 'FPS',
+    'lbf·in': 'FPS',
+    'ozf·in': 'FPS',
+    'dyn·cm': 'CGS'
+  },
+  angle: {
+    'rad': 'SI',
+    'mrad': 'SI',
+    'deg': 'Common',
+    'grad': 'Common',
+    'arcmin': 'Common',
+    'arcsec': 'Common',
+    'rev': 'Common'
+  },
+  time: {
+    's': 'SI',
+    'ms': 'SI',
+    'µs': 'SI',
+    'min': 'Common',
+    'h': 'Common',
+    'd': 'Common',
+    'wk': 'Common'
+  },
+  frequency: {
+    'Hz': 'SI',
+    'kHz': 'SI',
+    'MHz': 'SI',
+    'GHz': 'SI',
+    'rpm': 'Common',
+    'rad/s': 'SI'
+  },
+  acceleration: {
+    'm/s²': 'SI',
+    'ft/s²': 'FPS',
+    'in/s²': 'FPS',
+    'g': 'Common',
+    'Gal': 'CGS'
+  },
+  surftension: {
+    'N/m': 'SI',
+    'mN/m': 'SI',
+    'dyn/cm': 'CGS',
+    'erg/cm²': 'CGS',
+    'lbf/ft': 'FPS'
+  },
+};
+const SYS_OK = new Set(['SI', 'MKS', 'FPS', 'CGS', 'Common']);
+let sysChecked = 0;
+
+for (const c of UC.cats) {
+  const table = SYS[c.id];
+  if (!table) { fail++; failures.push(`no system table for category ${c.id}`); continue; }
+  const seen = new Set();
+  for (const u of c.units) {
+    sysChecked++;
+    seen.add(u.sym);
+    if (!SYS_OK.has(u.sys)) { fail++; failures.push(`bad system "${u.sys}" on ${c.id}/${u.sym}`); continue; }
+    if (!(u.sym in table)) { fail++; failures.push(`no expected system for ${c.id}/${u.sym}`); continue; }
+    if (table[u.sym] !== u.sys) {
+      fail++;
+      failures.push(`system ${c.id}/${u.sym}: got ${u.sys}, expected ${table[u.sym]}`);
+    } else pass++;
+  }
+  for (const sym of Object.keys(table)) {
+    if (!seen.has(sym)) { fail++; failures.push(`system table lists unknown unit ${c.id}/${sym}`); }
+  }
+}
+
+/* every category keeps an SI unit, every system spans several categories,
+   the base of every category is the SI coherent unit, symbols are unique */
+for (const c of UC.cats) {
+  if (!c.units.some(u => u.sys === 'SI')) { fail++; failures.push(`category ${c.id} has no SI unit`); }
+  else pass++;
+  exact(c.base.sys, 'SI', `base unit of ${c.id} is SI (${c.base.sym})`);
+  const syms = c.units.map(u => u.sym);
+  exact(new Set(syms).size, syms.length, `unique unit symbols in ${c.id}`);
+}
+for (const sys of ['MKS', 'FPS', 'CGS', 'Common']) {
+  const n = UC.cats.filter(c => c.units.some(u => u.sys === sys)).length;
+  if (n < 4) { fail++; failures.push(`system ${sys} appears in only ${n} categories`); }
+  else pass++;
+}
+const sysTotals = {};
+for (const c of UC.cats) for (const u of c.units) sysTotals[u.sys] = (sysTotals[u.sys] || 0) + 1;
+
+/* ------------------------------------------------------------------ *
  * 2. Named NIST/definition checks (values read from the brief + NIST SP 811)
  * ------------------------------------------------------------------ */
 const conv = (c, a, b, v) => UC.convert(c, a, b, v);
@@ -300,6 +618,7 @@ exact(JSON.stringify(UC.parseList('10, abc, 30').invalid), '["abc"]', 'parse inv
 console.log('UnitLab accuracy test');
 console.log('  categories      :', UC.cats.length);
 console.log('  units checked   :', checkedUnits, '/', catalogUnits);
+console.log('  systems checked :', sysChecked, JSON.stringify(sysTotals));
 console.log('  ordered pairs   :', pairs, 'round trips');
 console.log('  assertions pass :', pass);
 console.log('  assertions fail :', fail);
