@@ -319,14 +319,6 @@ html[data-theme="dark"] .btn.primary { background: var(--accent); border-color: 
 .ph-act { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
 .ph-act .icon-btn { width: 40px; height: 40px; border-color: transparent; background: transparent; }
 .ph-act .icon-btn:hover { background: var(--surface-3); border-color: transparent; }
-.ph-act .icon-btn.wide {
-  display: inline-flex; align-items: center; gap: 5px;
-  width: auto; height: 40px; padding: 0 9px;
-  font-size: 12px; font-weight: 650; color: var(--ink-2);
-  border: 1px solid var(--line);
-  background: var(--surface);
-}
-.ph-act .icon-btn.wide:hover { background: var(--surface-3); border-color: var(--line-strong); color: var(--ink); }
 
 .psub {
   display: flex; align-items: center; gap: 8px;

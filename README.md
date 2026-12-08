@@ -66,6 +66,9 @@ python3 -m http.server 8000
 
 `file://`로 열어도 변환은 동작하지만, 서비스 워커(오프라인/설치)는 http(s)에서만 등록됩니다.
 
+앱을 수정해 배포할 때는 `sw.js`의 `CACHE = 'unitlab-vX.Y.Z'` 버전을 함께 올려 주세요.
+그래야 이미 설치한 기기가 이전 캐시 대신 새 파일을 받습니다.
+
 ## 향후 `.exe`
 
 정적 파일만으로 동작하므로 Electron(`loadFile('index.html')`)이나 Tauri의 정적 자산으로
