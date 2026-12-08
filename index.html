@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>UnitLab — 공학·화공 단위변환</title>
+<meta name="description" content="SI · MKS · FPS 단위계를 한 화면에서 양방향 변환. 화공·공학 25개 항목 213개 단위, 여러 숫자 일괄 변환, 멀티 패널 대시보드.">
+<meta name="theme-color" content="#f4f6f8">
+<meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="UnitLab">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brandrow">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 8h13l-3-3"/><path d="M20 16H7l3 3"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">UnitLab</span>
+          <span class="brand-tag" data-i18n="tagline">SI · MKS · FPS 공학·화공 단위변환</span>
+        </span>
+      </div>
+      <div class="head-actions">
+        <button id="langBtn" class="pill" type="button" aria-label="Language / 언어">KO</button>
+        <button id="themeBtn" class="icon-btn" type="button" aria-label="Theme / 테마"><span class="ico-theme"></span></button>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="searchbox">
+        <span class="s-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        </span>
+        <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="단위·기호·항목 검색" aria-label="단위·기호·항목 검색">
+        <button id="qClear" class="q-clear" type="button" hidden aria-label="검색 지우기">✕</button>
+        <div id="results" class="results" hidden></div>
+      </div>
+
+      <div class="sysfilter" role="group" aria-label="단위계 필터">
+        <button class="chip on" type="button" data-sys="all">전체</button>
+        <button class="chip" type="button" data-sys="SI">SI</button>
+        <button class="chip" type="button" data-sys="MKS">MKS</button>
+        <button class="chip" type="button" data-sys="FPS">FPS</button>
+        <button class="chip cgs" type="button" data-sys="CGS">CGS</button>
+      </div>
+
+      <label class="prec">
+        <span class="prec-label" data-i18n="sig">유효숫자</span>
+        <select id="precSel" aria-label="유효숫자 자릿수">
+          <option value="auto">Auto</option>
+          <option value="4">4</option>
+          <option value="6">6</option>
+          <option value="8">8</option>
+          <option value="12">12</option>
+        </select>
+      </label>
+
+      <button id="addBtn" class="btn primary" type="button">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span data-i18n="addPanel">항목 추가</span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <div id="grid" class="grid" aria-live="off"></div>
+  </main>
+
+  <footer class="foot">
+    <p data-i18n="footer">SI 기준 · NIST SP 811 / BIPM 상수로 계산합니다. 설정과 입력값은 이 기기에만 저장됩니다.</p>
+    <div class="foot-right">
+      <button id="installBtn" class="linkbtn" type="button" hidden data-i18n="install">앱 설치</button>
+      <span class="ver">v1.0</span>
+    </div>
+  </footer>
+</div>
+
+<dialog id="addDlg" class="dlg" aria-labelledby="addTitle">
+  <div class="dlg-head">
+    <h2 id="addTitle" data-i18n="addTitle">항목 추가</h2>
+    <button class="icon-btn dlg-close" type="button" data-close aria-label="닫기">✕</button>
+  </div>
+  <div class="dlg-tools">
+    <input id="addQ" type="search" placeholder="항목 검색" aria-label="항목 검색" autocomplete="off">
+  </div>
+  <div id="addList" class="dlg-body"></div>
+</dialog>
+
+<dialog id="unitDlg" class="dlg" aria-labelledby="unitTitle">
+  <div class="dlg-head">
+    <h2 id="unitTitle">단위 선택</h2>
+    <button class="icon-btn dlg-close" type="button" data-close aria-label="닫기">✕</button>
+  </div>
+  <div class="dlg-tools">
+    <input id="unitQ" type="search" placeholder="단위 검색" aria-label="단위 검색" autocomplete="off">
+  </div>
+  <div id="unitList" class="dlg-body"></div>
+  <div class="dlg-foot">
+    <button id="unitReset" class="btn ghost" type="button" data-i18n="reset">기본값</button>
+    <button class="btn" type="button" data-close data-i18n="done">완료</button>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="units.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>

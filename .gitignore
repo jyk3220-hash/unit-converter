@@ -1,0 +1,10 @@
+shots/
+*.log
+e2e.log
+t0.txt
+__pycache__/
+node_modules/
+.DS_Store
+tests/peek.py
+tests/peek2.py
+tests/shots.py
