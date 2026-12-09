@@ -304,7 +304,8 @@ html[data-theme="dark"] .cbtn.on { color: #06231f; }
 .ul-name { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .ulist { overflow-y: auto; padding: 3px 4px 5px; flex: 1 1 auto; }
-@media (min-width: 761px) { .ulist { max-height: 430px; } }
+/* heights are whole multiples of a row so a long list ends on a row edge */
+@media (min-width: 861px) { .ulist { max-height: 408px; } .to-list { max-height: 464px; } }
 .ulist::-webkit-scrollbar { width: 9px; }
 .ulist::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 8px; border: 3px solid var(--surface); }
 
@@ -693,7 +694,8 @@ html[data-theme="dark"] .toast { background: var(--accent); color: #06231f; }
   .stage { grid-template-columns: minmax(0, 1fr); }
   .catpane { display: none; }
   .conv { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .ulist { max-height: 300px; }
+  .ulist { max-height: 288px; }
+  .to-list { max-height: 308px; }
   .bignum { font-size: 25px; }
   .bigval { font-size: 30px; }
   .bigwrap { min-height: 84px; }

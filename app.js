@@ -270,8 +270,7 @@
       var c = UC.cat(id);
       var on = id === S.cat;
       return '<button class="qtab' + (on ? ' on' : '') + '" type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') +
-        '" data-quick="' + esc(id) + '" title="' + esc(catLabel(c)) + '">' +
-        '<span class="qdot" aria-hidden="true"></span>' + esc(catLabel(c)) + '</button>';
+        '" data-quick="' + esc(id) + '" title="' + esc(catLabel(c)) + '">' + esc(catLabel(c)) + '</button>';
     }).join('');
     var active = $('.qtab.on', qtabs);
     if (active && active.scrollIntoView) {

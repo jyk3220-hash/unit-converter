@@ -66,6 +66,8 @@ with sync_playwright() as p:
         # one live conversion through the controls
         pg.evaluate("window.__unitlab.setCat('pressure')")
         pg.wait_for_timeout(250)
+        pg.click('#fromList [data-sel="bar"]')
+        pg.wait_for_timeout(200)
         pg.click('#toList .usel[data-sel="Pa"]')
         pg.wait_for_timeout(200)
         pg.fill("#rawIn", "")
