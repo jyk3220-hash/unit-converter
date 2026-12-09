@@ -250,6 +250,7 @@ html[data-theme="dark"] .cbtn.on { color: #06231f; }
 .conv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 
 .ccol {
+  scroll-margin-top: 96px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r);
@@ -437,7 +438,8 @@ table.mtable { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 @media (max-width: 760px) { .cmpgrid { grid-template-columns: minmax(0, 1fr); } }
 
 .ccard {
-  position: relative; background: var(--surface);
+  position: relative; scroll-margin-top: 96px;
+  background: var(--surface);
   border: 1px solid var(--line); border-radius: var(--r);
   box-shadow: var(--shadow); min-width: 0;
 }
@@ -484,6 +486,8 @@ table.mtable { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 .pmenu button.danger { color: var(--danger); }
 .pmenu-sep { height: 1px; margin: 5px 4px; background: var(--line-soft); }
 .ccard .ulist { max-height: 300px; }
+/* a card is a compact summary: the symbol carries the meaning, the long name is hidden */
+.ccard .uname { display: none; }
 .ccard .urow { grid-template-columns: minmax(0, 1fr) minmax(88px, 45%) 26px; }
 .ccard .u-val { font-size: 15px; height: 34px; }
 .cmp-empty {
@@ -625,6 +629,8 @@ html[data-theme="dark"] .qopt.on .qopt-star { color: #06231f; }
 .swarn:not(:empty) { padding: 7px 10px; background: #fdf1ef; border-radius: 8px; }
 html[data-theme="dark"] .swarn:not(:empty) { background: #2a1a17; }
 .stelist { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.stgroup { padding: 6px 11px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); background: var(--surface-2); border-bottom: 1px solid var(--line-soft); }
+.stgroup + .strow { border-top: 0; }
 .strow { display: flex; align-items: baseline; gap: 8px; padding: 7px 11px; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
 .strow:last-child { border-bottom: 0; }
 .strow .st-unit { font-family: var(--mono); font-weight: 650; color: var(--ink-2); min-width: 78px; }
@@ -712,6 +718,8 @@ html[data-theme="dark"] .toast { background: var(--accent); color: #06231f; }
   .swapbtn { width: 40px; height: 34px; justify-content: center; padding: 0; }
   .ccol-h { min-height: 48px; }
   .ccard .more, .ccard .upick { height: 38px; }
+  .batchbar { gap: 6px; }
+  .batchinfo { flex: 1 1 100%; margin-right: 0; }
   .handle { display: none; }
 }
 

@@ -38,6 +38,7 @@
       noNumbers: '변환할 숫자가 없습니다.', emptyValue: '값이 비어 있습니다.',
       steamBtn: '포화 T↔P', steamTitle: '포화온도 / 포화압력 (물·수증기)',
       stTemp: '온도', stPress: '압력', stPressOut: '포화압력', stTempOut: '포화온도',
+      steamTtoP: '포화압력 (온도에서)', steamPtoT: '포화온도 (압력에서)',
       steamNote: 'IAPWS-IF97 포화선(영역 4). 순수 물 기준으로 임계점 647.096 K / 22.064 MPa 까지 계산합니다.',
       steamRangeT: '범위를 벗어났습니다 — 온도는 {a} ~ {b} 입니다.',
       steamRangeP: '범위를 벗어났습니다 — 압력은 {a} ~ {b} 입니다.',
@@ -78,6 +79,7 @@
       noNumbers: 'No numeric values found.', emptyValue: 'Nothing to copy.',
       steamBtn: 'Sat. T↔P', steamTitle: 'Saturation temperature / pressure (water & steam)',
       stTemp: 'Temperat.', stPress: 'Pressure', stPressOut: 'Sat. pressure', stTempOut: 'Sat. temperature',
+      steamTtoP: 'Saturation pressure (from temperature)', steamPtoT: 'Saturation temperature (from pressure)',
       steamNote: 'IAPWS-IF97 saturation line (region 4), pure water, up to the critical point 647.096 K / 22.064 MPa.',
       steamRangeT: 'Out of range — temperature must be {a} to {b}.',
       steamRangeP: 'Out of range — pressure must be {a} to {b}.',
@@ -1211,7 +1213,7 @@
   /* ---------------- steam tool ---------------- */
   var ST = { tu: '°C', pu: 'bar' };
   var T_UNITS = ['°C', 'K', '°F', '°R'];
-  var P_UNITS = ['kPa', 'MPa', 'bar', 'atm', 'psi', 'mmHg', 'Torr'];
+  var P_UNITS = ['kPa', 'MPa', 'bar', 'atm', 'psi', 'mmHg', 'torr'];
 
   function initSteamSelects() {
     $('#stTU').innerHTML = T_UNITS.map(function (u) {
@@ -1229,58 +1231,61 @@
     return tpl(T('steamRangeP'), { a: '0.0061 kPa', b: '22 064 kPa' });
   }
 
-  function stRows(list) {
-    return '<div class="stelist">' + list.map(function (r) {
+  function stGroup(title, list) {
+    return '<div class="stgroup">' + esc(title) + '</div>' + list.map(function (r) {
       return '<div class="strow"><span class="st-unit">' + esc(r[0]) + '</span>' +
         '<span class="st-val">' + esc(r[1]) + '</span></div>';
-    }).join('') + '</div>';
+    }).join('');
+  }
+  function pressureRows(pa) {
+    return P_UNITS.map(function (u) { return [u, fmt(UC.convert('pressure', 'Pa', u, pa))]; });
+  }
+  function tempRows(k) {
+    return T_UNITS.map(function (u) { return [u, fmt(UC.convert('temperature', 'K', u, k))]; });
   }
 
-  function steamFromT() {
-    var v = UC.parseNumber($('#stT').value);
-    var warn = $('#stWarn');
-    var out = $('#stP');
-    if (isNaN(v)) { warn.textContent = T('steamNoNum'); out.textContent = '—'; $('#stList').innerHTML = ''; return; }
-    var k = UC.convert('temperature', ST.tu, 'K', v);
-    var pa = UC.steam.psat(k);
-    if (isNaN(pa)) { warn.textContent = steamRangeT(); out.textContent = '—'; $('#stList').innerHTML = ''; return; }
-    warn.textContent = '';
-    out.textContent = fmt(UC.convert('pressure', 'Pa', 'kPa', pa)) + ' kPa';
-    var rows = [];
-    P_UNITS.forEach(function (u) {
-      rows.push([u, fmt(UC.convert('pressure', 'Pa', u, pa))]);
-    });
-    rows.push([T('stTemp'), fmt(v) + ' ' + ST.tu]);
-    rows.push(['K', fmt(k)]);
-    rows.push(['°F', fmt(UC.convert('temperature', 'K', '°F', k))]);
-    $('#stList').innerHTML = stRows(rows);
-  }
+  /* one renderer for both directions: the lists below never fight each other */
+  function renderSteam() {
+    var warn = $('#stWarn'), outP = $('#stP'), outT = $('#stTi');
+    var msgs = [], html = '';
 
-  function steamFromP() {
-    var v = UC.parseNumber($('#stPi').value);
-    var warn = $('#stWarn');
-    var out = $('#stTi');
-    if (isNaN(v)) { warn.textContent = T('steamNoNum'); out.textContent = '—'; return; }
-    var pa = UC.convert('pressure', ST.pu, 'Pa', v);
-    var k = UC.steam.tsat(pa);
-    if (isNaN(k)) { warn.textContent = steamRangeP(); out.textContent = '—'; return; }
-    warn.textContent = '';
-    out.textContent = fmt(UC.convert('temperature', 'K', '°C', k)) + ' °C';
-    var rows = [];
-    T_UNITS.forEach(function (u) { rows.push([u, fmt(UC.convert('temperature', 'K', u, k))]); });
-    rows.push([T('stPress'), fmt(v) + ' ' + ST.pu]);
-    $('#stList').innerHTML = stRows(rows);
+    var tv = UC.parseNumber($('#stT').value);
+    if (isNaN(tv)) { outP.textContent = '—'; msgs.push(T('steamNoNum')); }
+    else {
+      var k = UC.convert('temperature', ST.tu, 'K', tv);
+      var pa = UC.steam.psat(k);
+      if (isNaN(pa)) { outP.textContent = '—'; msgs.push(steamRangeT()); }
+      else {
+        outP.textContent = fmt(UC.convert('pressure', 'Pa', 'kPa', pa)) + ' kPa';
+        html += stGroup(T('steamTtoP'), pressureRows(pa));
+      }
+    }
+
+    var pv = UC.parseNumber($('#stPi').value);
+    if (isNaN(pv)) { outT.textContent = '—'; msgs.push(T('steamNoNum')); }
+    else {
+      var paP = UC.convert('pressure', ST.pu, 'Pa', pv);
+      var kt = UC.steam.tsat(paP);
+      if (isNaN(kt)) { outT.textContent = '—'; msgs.push(steamRangeP()); }
+      else {
+        outT.textContent = fmt(UC.convert('temperature', 'K', '°C', kt)) + ' °C';
+        html += stGroup(T('steamPtoT'), tempRows(kt));
+      }
+    }
+
+    warn.textContent = msgs.join(' ');
+    $('#stList').innerHTML = html;
   }
 
   $('#steamBtn').addEventListener('click', function () {
     initSteamSelects();
     if (!steamDlg.open) steamDlg.showModal();
-    steamFromT();
+    renderSteam();
   });
-  $('#stT').addEventListener('input', steamFromT);
-  $('#stPi').addEventListener('input', steamFromP);
-  $('#stTU').addEventListener('change', function () { ST.tu = $('#stTU').value; steamFromT(); });
-  $('#stPU').addEventListener('change', function () { ST.pu = $('#stPU').value; steamFromP(); });
+  $('#stT').addEventListener('input', renderSteam);
+  $('#stPi').addEventListener('input', renderSteam);
+  $('#stTU').addEventListener('change', function () { ST.tu = $('#stTU').value; renderSteam(); });
+  $('#stPU').addEventListener('change', function () { ST.pu = $('#stPU').value; renderSteam(); });
 
   /* ---------------- help ---------------- */
   function renderHelp() {
@@ -1305,7 +1310,7 @@
       renderUnitList($('#unitQ').value);
     }
     if (helpDlg.open) renderHelp();
-    if (steamDlg.open) { steamFromT(); }
+    if (steamDlg.open) renderSteam();
   }
   $('#langBtn').addEventListener('click', function () {
     S.lang = S.lang === 'ko' ? 'en' : 'ko';

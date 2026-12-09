@@ -962,6 +962,7 @@
   }
   function format(v, sig) {
     if (v === null || v === undefined || v === '' || typeof v !== 'number') return '';
+    if (isNaN(v)) return '';
     if (!isFinite(v)) return v > 0 ? '∞' : '−∞';
     if (v === 0) return '0';
     var p = (sig === 'auto' || !sig) ? 8 : Number(sig);
