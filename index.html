@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>UnitLab — 공학·화공 단위변환</title>
-<meta name="description" content="SI · MKS · FPS · CGS 단위계를 한 화면에서 양방향 변환. 화공·공학 25개 항목 213개 단위, 여러 숫자 일괄 변환, 멀티 패널 대시보드.">
+<meta name="description" content="SI · MKS · FPS · CGS 단위계를 한 화면에서 양방향 변환. 도량형 60종 440개 단위, 여러 숫자 일괄 변환, 포화온도·압력(IAPWS-IF97), 비교 카드.">
 <meta name="theme-color" content="#f4f6f8">
 <meta name="color-scheme" content="light dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -31,6 +31,7 @@
         </span>
       </div>
       <div class="head-actions">
+        <button id="steamBtn" class="pill steam-pill" type="button" data-i18n="steamBtn">포화 T↔P</button>
         <button id="langBtn" class="pill" type="button" aria-label="Language / 언어">KO</button>
         <button id="themeBtn" class="icon-btn" type="button" aria-label="Theme / 테마"><span class="ico-theme"></span></button>
         <button id="helpBtn" class="icon-btn help-btn" type="button" aria-label="Help / 도움말" aria-haspopup="dialog">?</button>
@@ -44,7 +45,7 @@
         <span class="s-ico" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
         </span>
-        <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="단위·기호·항목 검색" aria-label="단위·기호·항목 검색">
+        <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="단위·기호·도량형 검색" aria-label="단위·기호·도량형 검색">
         <button id="qClear" class="q-clear" type="button" hidden aria-label="검색 지우기">✕</button>
         <div id="results" class="results" hidden></div>
       </div>
@@ -67,44 +68,110 @@
           <option value="12">12</option>
         </select>
       </label>
+    </div>
 
-      <button id="addBtn" class="btn primary" type="button">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-        <span data-i18n="addPanel">항목 추가</span>
+    <div class="quickrow">
+      <div id="qtabs" class="qtabs" role="tablist" aria-label="빠른 탭"></div>
+      <button id="qtEdit" class="qt-edit" type="button" aria-haspopup="dialog" aria-label="빠른 탭 편집">
+        <span class="qt-edit-full" data-i18n="quickEdit">빠른 탭 편집</span><span class="qt-edit-short" aria-hidden="true">⚙</span>
       </button>
+      <button id="catOpen" class="cat-open" type="button" aria-haspopup="dialog" data-i18n="catMore">도량형 전체</button>
     </div>
   </div>
 
-  <main>
-    <div id="grid" class="grid" aria-live="off"></div>
+  <main class="stage">
+    <aside class="catpane" aria-label="도량형 선택">
+      <div class="catpane-h" data-i18n="catTitle">도량형 선택</div>
+      <div id="catPane" class="catpane-body"></div>
+    </aside>
+
+    <div class="convwrap">
+      <section class="conv" aria-label="단위 변환">
+        <div class="ccol ccol-from">
+          <div class="ccol-h">
+            <span class="ccol-t" data-i18n="fromTitle">변환 전</span>
+            <button id="swapBtn" class="swapbtn" type="button" aria-label="변환 전후 단위 맞바꾸기">
+              <span aria-hidden="true">⇄</span><span class="swap-label" data-i18n="swap">맞바꾸기</span>
+            </button>
+          </div>
+          <textarea id="rawIn" class="bignum" rows="1" autocomplete="off" spellcheck="false"
+            aria-label="변환할 값" placeholder="604"></textarea>
+          <p id="rawHint" class="rawhint" data-i18n="rawHint">쉼표·공백·줄바꿈으로 여러 값을 한 번에 넣을 수 있습니다.</p>
+          <div class="unitline">
+            <span class="ul-label" data-i18n="fromUnit">변환 전 단위</span>
+            <b id="fromSym" class="ul-sym">—</b>
+            <span id="fromName" class="ul-name"></span>
+          </div>
+          <div id="fromList" class="ulist" role="listbox" aria-labelledby="fromSym"></div>
+        </div>
+
+        <div class="ccol ccol-to">
+          <div class="ccol-h">
+            <span class="ccol-t" data-i18n="toTitle">변환 후</span>
+            <span id="valueCount" class="vcount"></span>
+            <button id="copyBig" class="copybig" type="button" data-i18n="copyVal">복사</button>
+          </div>
+          <div class="bigwrap">
+            <input id="toVal" class="bigval" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
+              aria-label="변환 후 값 (고치면 역산합니다)">
+            <div id="toMulti" class="tomulti" hidden></div>
+            <span id="toExp" class="bigexp" aria-label="지수 표기"></span>
+          </div>
+          <div class="unitline">
+            <span class="ul-label" data-i18n="toUnit">변환 후 단위</span>
+            <b id="toSym" class="ul-sym">—</b>
+            <span id="toName" class="ul-name"></span>
+          </div>
+          <div id="toList" class="ulist to-list" role="listbox"></div>
+        </div>
+      </section>
+      <div id="batchBar" class="batchbar" hidden>
+        <span id="batchInfo" class="batchinfo"></span>
+        <button id="copyTsv" class="btn ghost tiny" type="button" data-i18n="tsv">TSV 복사</button>
+        <button id="copyCsv" class="btn ghost tiny" type="button" data-i18n="csv">CSV 복사</button>
+      </div>
+    </div>
   </main>
+
+  <section class="cmp" aria-label="비교 카드">
+    <div class="cmp-h">
+      <h2 data-i18n="cmpTitle">비교 카드</h2>
+      <span class="cmp-hint" data-i18n="cmpHint">여러 도량형을 동시에 — 끌어서 순서를 바꿉니다</span>
+      <button id="cmpAdd" class="btn primary tiny" type="button" data-i18n="cmpAdd">+ 비교 카드</button>
+    </div>
+    <div id="cmpGrid" class="cmpgrid"></div>
+  </section>
 
   <footer class="foot">
     <div class="legend" id="legend" aria-label="단위계 배지 안내"></div>
-    <p data-i18n="footer">SI 기준 · NIST SP 811 / BIPM 상수로 계산합니다. 설정과 입력값은 이 기기에만 저장됩니다.</p>
+    <p data-i18n="footer">SI 기준 · NIST SP 811 / BIPM 상수로 계산합니다. 포화물성은 IAPWS-IF97. 설정과 입력값은 이 기기에만 저장됩니다.</p>
     <div class="foot-right">
       <button id="installBtn" class="linkbtn" type="button" hidden data-i18n="install">앱 설치</button>
-      <span class="ver">v1.2</span>
+      <span class="ver">v2.0</span>
     </div>
   </footer>
 </div>
 
-<dialog id="addDlg" class="dlg" aria-labelledby="addTitle">
+<dialog id="catDlg" class="dlg dlg-sheet" aria-labelledby="catDlgTitle">
   <div class="dlg-head">
-    <h2 id="addTitle" data-i18n="addTitle">항목 추가</h2>
+    <h2 id="catDlgTitle" data-i18n="catTitle">도량형 선택</h2>
     <button class="icon-btn dlg-close" type="button" data-close aria-label="닫기">✕</button>
   </div>
-  <div class="dlg-tools">
-    <input id="addQ" type="search" placeholder="항목 검색" aria-label="항목 검색" autocomplete="off">
+  <div id="catDlgBody" class="dlg-body catpane-body"></div>
+</dialog>
+
+<dialog id="quickDlg" class="dlg" aria-labelledby="quickDlgTitle">
+  <div class="dlg-head">
+    <h2 id="quickDlgTitle" data-i18n="quickTitle">빠른 탭 편집</h2>
+    <button class="icon-btn dlg-close" type="button" data-close aria-label="닫기">✕</button>
   </div>
-  <div class="dlg-tools presets" id="addPresets">
-    <span class="presets-label" data-i18n="presetsLabel">프리셋</span>
-    <button class="pchip" type="button" data-preset="default" data-i18n="presetDefault">기본 4개</button>
-    <button class="pchip" type="button" data-preset="fluid" data-i18n="presetFluid">유체·배관</button>
-    <button class="pchip" type="button" data-preset="heat" data-i18n="presetHeat">열전달</button>
-    <span id="addCount" class="dlg-count"></span>
+  <div class="dlg-tools"><p class="dlg-lead" data-i18n="quickLead">위쪽 빠른 탭에 두고 싶은 도량형을 골라 두세요. 이 기기에 저장됩니다.</p></div>
+  <div id="quickList" class="dlg-body quicklist"></div>
+  <div class="dlg-foot">
+    <span id="quickCount" class="dlg-count"></span>
+    <button id="quickReset" class="btn ghost" type="button" data-i18n="quickReset">기본값</button>
+    <button class="btn primary" type="button" data-close data-i18n="done">완료</button>
   </div>
-  <div id="addList" class="dlg-body"></div>
 </dialog>
 
 <dialog id="unitDlg" class="dlg" aria-labelledby="unitTitle">
@@ -115,7 +182,6 @@
   <div class="dlg-tools">
     <input id="unitQ" type="search" placeholder="단위 검색" aria-label="단위 검색" autocomplete="off">
   </div>
-  <p id="unitNote" class="dlg-note" hidden></p>
   <div class="dlg-tools dlg-tools2">
     <button id="unitAll" class="btn tiny" type="button" data-i18n="selAll">전체 선택</button>
     <button id="unitNone" class="btn tiny" type="button" data-i18n="selNone">전체 해제</button>
@@ -124,7 +190,44 @@
   <div id="unitList" class="dlg-body"></div>
   <div class="dlg-foot">
     <button id="unitReset" class="btn ghost" type="button" data-i18n="reset">기본값</button>
-    <button class="btn" type="button" data-close data-i18n="done">완료</button>
+    <button class="btn primary" type="button" data-close data-i18n="done">완료</button>
+  </div>
+</dialog>
+
+<dialog id="cmpAddDlg" class="dlg dlg-sheet" aria-labelledby="cmpAddTitle">
+  <div class="dlg-head">
+    <h2 id="cmpAddTitle" data-i18n="cmpAdd">+ 비교 카드</h2>
+    <button class="icon-btn dlg-close" type="button" data-close aria-label="닫기">✕</button>
+  </div>
+  <div class="dlg-tools">
+    <input id="cmpAddQ" type="search" placeholder="도량형 검색" aria-label="도량형 검색" autocomplete="off">
+  </div>
+  <div id="cmpAddList" class="dlg-body"></div>
+</dialog>
+
+<dialog id="steamDlg" class="dlg" aria-labelledby="steamTitle">
+  <div class="dlg-head">
+    <h2 id="steamTitle" data-i18n="steamTitle">포화온도 / 포화압력 (물·수증기)</h2>
+    <button class="icon-btn dlg-close" type="button" data-close aria-label="닫기">✕</button>
+  </div>
+  <div class="dlg-body steam">
+    <div class="srow">
+      <label for="stT" data-i18n="stTemp">온도</label>
+      <input id="stT" type="text" inputmode="decimal" value="100" autocomplete="off">
+      <select id="stTU" aria-label="온도 단위"></select>
+      <span class="sarrow" aria-hidden="true">→</span>
+      <output id="stP" class="sout">—</output>
+    </div>
+    <div class="srow">
+      <label for="stPi" data-i18n="stPress">압력</label>
+      <input id="stPi" type="text" inputmode="decimal" value="1" autocomplete="off">
+      <select id="stPU" aria-label="압력 단위"></select>
+      <span class="sarrow" aria-hidden="true">→</span>
+      <output id="stTi" class="sout">—</output>
+    </div>
+    <div id="stWarn" class="swarn" role="status"></div>
+    <div class="stelist" id="stList"></div>
+    <p class="snote" data-i18n="steamNote">IAPWS-IF97 포화선(영역 4). 순수 물 기준으로 임계점 647.096 K / 22.064 MPa 까지 계산합니다.</p>
   </div>
 </dialog>
 
@@ -135,19 +238,15 @@
     <h2 id="helpTitle" data-i18n="helpTitle">도움말</h2>
     <button class="icon-btn dlg-close" type="button" data-close aria-label="닫기">✕</button>
   </div>
-  <div class="dlg-body help">
-    <dl id="helpList"></dl>
-  </div>
-  <div class="dlg-foot">
-    <button class="btn" type="button" data-close data-i18n="done">완료</button>
-  </div>
+  <div class="dlg-body help"><dl id="helpList"></dl></div>
+  <div class="dlg-foot"><button class="btn primary" type="button" data-close data-i18n="done">완료</button></div>
 </dialog>
 
 <noscript>
   <div class="app"><p style="padding:24px 0">UnitLab은 브라우저에서 바로 계산됩니다. JavaScript를 켜 주세요.</p></div>
 </noscript>
 
-<script src="units.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="units.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

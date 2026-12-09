@@ -1,7 +1,7 @@
 {
   "name": "UnitLab — 공학·화공 단위변환",
   "short_name": "UnitLab",
-  "description": "SI · MKS · FPS 단위계를 한 화면에서 양방향 변환. 화공·공학 25개 항목 213개 단위, 여러 숫자 일괄 변환, 멀티 패널 대시보드.",
+  "description": "SI · MKS · FPS · CGS 단위계를 한 화면에서 양방향 변환. 도량형 60종 440개 단위, 여러 숫자 일괄 변환, 포화온도·압력(IAPWS-IF97), 비교 카드.",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "./index.html",

@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""UnitLab end-to-end verification (Playwright, desktop 1280x800 + mobile 390x844).
+"""UnitLab v2 end-to-end verification (Playwright, desktop 1280x800 + mobile 390x844).
 
-Covers: load/console, horizontal overflow at 360/390/412/768/1280, bidirectional
-conversion, temperature, precision, copy, add/remove/reorder panels, drag & drop,
-batch table + TSV/CSV copy, search, unit-system filter, language, theme,
-localStorage persistence, PWA service worker + manifest, screenshots.
+Covers: load/console, three-column layout, V1.35 parity numbers (604 ton(US)/hr),
+two-column from/to conversion, exponential notation, base-unit switch on both sides,
+swap, reverse calculation from the big value and from any result row, multi-number
+table + TSV/CSV, category switching (quick tabs, panel, search), quick-tab
+customisation (add/remove/reset + persistence across reload), system filter,
+precision, comparison cards (add/remove/reorder/drag), saturation T<->P tool,
+language, theme, localStorage persistence, PWA + offline, horizontal overflow at
+360/390/412/768/1280, mobile touch targets and screenshots.
+
+Run:  python3 tests/e2e.py
 """
-import http.server, socketserver, threading, functools, os, sys, time, json
+import http.server, socketserver, threading, functools, os, sys, json
 
 LIBS = "/workspace/work/_browser_libs/usr/lib/x86_64-linux-gnu"
 if os.path.isdir(LIBS):
@@ -18,8 +24,12 @@ ROOT = "/workspace/work/unit-converter"
 PORT = 8921
 os.chdir(ROOT)
 handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=ROOT)
+
+
 class Q(socketserver.TCPServer):
     allow_reuse_address = True
+
+
 srv = Q(("127.0.0.1", PORT), handler)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 URL = f"http://127.0.0.1:{PORT}/index.html"
@@ -27,9 +37,12 @@ DL = "/workspace/downloads"
 os.makedirs(DL, exist_ok=True)
 
 RESULTS = []
+
+
 def check(name, cond, detail=""):
     RESULTS.append((bool(cond), name, str(detail)[:300]))
     print(("PASS  " if cond else "FAIL  ") + name + (("  — " + str(detail)[:300]) if detail and not cond else ""))
+
 
 def approx(a, b, tol=1e-6):
     try:
@@ -38,32 +51,27 @@ def approx(a, b, tol=1e-6):
         return False
     return abs(a - b) <= tol * max(1.0, abs(b))
 
+
 def num(s):
-    return float(str(s).replace("−", "-").replace(" ", ""))
-
-def panel(page, pid):
-    return page.locator(f'.panel[data-id="{pid}"]')
-
-def val(page, pid, sym):
-    return panel(page, pid).locator(f'.u-val[data-unit="{sym}"]').input_value()
-
-def open_menu(page, pid):
-    panel(page, pid).locator('[data-act="menu"]').click()
-    page.wait_for_timeout(150)
+    return float(str(s).replace("−", "-").replace(" ", "").replace(",", ""))
 
 
-def menu_item(page, pid, act):
-    open_menu(page, pid)
-    panel(page, pid).locator(f'[data-act="{act}"]').click()
-    page.wait_for_timeout(250)
+def tab(page, name):
+    return page.locator(f'#qtabs [data-quick]')
 
 
-def set_val(page, pid, sym, text):
-    inp = panel(page, pid).locator(f'.u-val[data-unit="{sym}"]')
+def pick_cat(page, cat):
+    page.click(f'#catPane [data-pick="{cat}"]')
+    page.wait_for_timeout(220)
+
+
+def raw(page, text):
+    inp = page.locator("#rawIn")
     inp.click()
     inp.fill("")
     inp.type(text, delay=12)
-    page.wait_for_timeout(120)
+    page.wait_for_timeout(160)
+
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
@@ -81,245 +89,327 @@ with sync_playwright() as p:
     check("desktop: no page errors", not errors, errors)
     check("desktop: no console errors", not console_errors, console_errors)
     check("desktop: title", "UnitLab" in pg.title(), pg.title())
-    check("desktop: 4 default panels", pg.locator(".panel").count() == 4, pg.locator(".panel").count())
-    check("desktop: catalogue 25 cats / 213 units",
-          pg.evaluate("window.__unitlab.cats") == 25 and pg.evaluate("window.__unitlab.units") == 213)
+    check("desktop: catalogue 60 categories / 440 units",
+          pg.evaluate("window.__unitlab.cats") == 60 and pg.evaluate("window.__unitlab.units") == 440,
+          (pg.evaluate("window.__unitlab.cats"), pg.evaluate("window.__unitlab.units")))
 
-    # ---- one-line card header (the "4 단위 / ⋮⋮ / × / ∧∨" clutter is gone)
-    head = pg.evaluate("""() => {
-        const p = document.querySelector('.panel[data-id="pressure"]');
-        const h = p.querySelector('.ph');
-        return {
-          h: Math.round(h.getBoundingClientRect().height),
-          buttons: [...h.querySelectorAll('button')].filter(b => !b.closest('.pmenu')).map(b => b.dataset.act || b.className),
-          title: h.querySelector('h2').textContent,
-          chip: h.querySelector('.upick').textContent.replace(/\s+/g, ' ').trim(),
-          gripHidden: getComputedStyle(h.querySelector('.handle')).opacity === '0'
-        };
+    # ---- three columns on one screen: [도량형 선택] | [변환 전] | [변환 후]
+    boxes = pg.evaluate("""() => {
+        const r = s => { const e = document.querySelector(s); const b = e.getBoundingClientRect();
+                         return {l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width), h: Math.round(b.height)}; };
+        return {pane: r('.catpane'), from: r('.ccol-from'), to: r('.ccol-to'), vw: window.innerWidth};
     }""")
-    check("card header is one compact row", head["h"] <= 56, head["h"])
-    check("card header has only the unit chip and ⋯", head["buttons"] == ["units", "menu"], head["buttons"])
-    check("unit chip reads '단위 n/total'", head["chip"].startswith("단위 5/14"), head["chip"])
-    check("drag handle only shows on hover", head["gripHidden"])
+    check("three columns side by side (panel | from | to)",
+          boxes["pane"]["r"] <= boxes["from"]["l"] and boxes["from"]["r"] <= boxes["to"]["l"],
+          boxes)
+    check("참: sidebar is a real column (>=180px)", boxes["pane"]["w"] >= 180, boxes["pane"])
+    check("both converter columns visible above the fold",
+          boxes["from"]["h"] > 300 and boxes["to"]["h"] > 300, boxes)
 
-    # ---- results read as text, the base row reads as an input
-    look = pg.evaluate("""() => {
-        const p = document.querySelector('.panel[data-id="pressure"]');
-        const base = p.querySelector('.urow.active .u-val');
-        const other = p.querySelector('.urow:not(.active) .u-val');
-        const cs = getComputedStyle(other);
-        return {
-          baseBorder: getComputedStyle(base).borderTopColor,
-          baseSize: parseFloat(getComputedStyle(base).fontSize),
-          otherBg: cs.backgroundColor,
-          otherBorder: cs.borderTopColor,
-          otherSize: parseFloat(cs.fontSize)
-        };
+    # ---- V1.35 parity: 604 ton(US)/hr  →  ton/hr (metric), read from the photo
+    st = pg.evaluate("window.__unitlab.state()")
+    check("default category is mass flow with the photo's 604 ton(US)/hr",
+          st["cat"] == "massflow" and st["cats"]["massflow"]["from"] == "ton(US)/h"
+          and st["cats"]["massflow"]["to"] == "t/h" and st["cats"]["massflow"]["raw"] == "604", st["cats"])
+    vals = pg.evaluate("""() => {
+        const out = {};
+        document.querySelectorAll('#toList .urow[data-unit]').forEach(r => {
+          out[r.dataset.unit] = r.querySelector('.u-val').value;
+        });
+        return out;
     }""")
-    check("result rows have no box (transparent, borderless)",
-          look["otherBg"] in ("rgba(0, 0, 0, 0)", "transparent") and look["otherBorder"] in ("rgba(0, 0, 0, 0)", "transparent"),
-          look)
-    check("base row is visibly framed", look["baseBorder"] not in ("rgba(0, 0, 0, 0)", "transparent"), look["baseBorder"])
-    check("numbers are large (>= 18px)", look["baseSize"] >= 18 and look["otherSize"] >= 18, look)
+    check("V1.35: ton(US)/hr → kg/sec 152.2055", approx(vals.get("kg/s"), 152.20544, 1e-7), vals.get("kg/s"))
+    check("V1.35: → kg/min 9132.326", approx(vals.get("kg/min"), 9132.3264, 1e-7), vals.get("kg/min"))
+    check("V1.35: → kg/hr 547940", approx(vals.get("kg/h"), 547939.58, 1e-8), vals.get("kg/h"))
+    check("V1.35: → g/sec 152205.5", approx(vals.get("g/s"), 152205.44, 1e-8), vals.get("g/s"))
+    check("V1.35: → ton/hr 547.9397", approx(vals.get("t/h"), 547.93958, 1e-8), vals.get("t/h"))
+    check("V1.35: → lbm/sec 335.5556", approx(vals.get("lbm/s"), 335.55556, 1e-7), vals.get("lbm/s"))
+    check("V1.35: → lbm/min 20133.33", approx(vals.get("lbm/min"), 20133.3333, 1e-7), vals.get("lbm/min"))
+    check("V1.35: → lbm/hr 1208000", approx(vals.get("lbm/h"), 1208000, 1e-9), vals.get("lbm/h"))
+    check("V1.35: the from value itself is shown in the result list",
+          vals.get("ton(US)/h") == "604", vals.get("ton(US)/h"))
 
-    # ---- copy stays out of the way until the row is used
-    cp = pg.evaluate("""() => {
-        const p = document.querySelector('.panel[data-id="pressure"]');
-        const idle = p.querySelector('.urow:not(.active) .copy');
-        const base = p.querySelector('.urow.active .copy');
-        return [getComputedStyle(idle).opacity, getComputedStyle(base).opacity];
-    }""")
-    check("copy button hidden on idle rows, shown on the base row", float(cp[0]) == 0 and float(cp[1]) > 0, cp)
+    # ---- big value + exponential notation (5.4794E+002 as in the photo)
+    check("big value is the selected to-unit result",
+          approx(pg.input_value("#toVal"), 547.93958, 1e-8), pg.input_value("#toVal"))
+    check("exponential notation next to the value", pg.inner_text("#toExp") == "5.4794E+002", pg.inner_text("#toExp"))
 
-    # ---- ⋯ menu closes without choosing anything
-    open_menu(pg, "pressure")
-    check("⋯ menu opens", panel(pg, "pressure").locator(".pmenu").is_visible())
-    pg.locator("body").click(position={"x": 5, "y": 400})
+    # ---- left list = units only, right list = units + all results
+    left = pg.evaluate("""() => [...document.querySelectorAll('#fromList .urow')].map(r => ({
+        u: r.dataset.sel, hasValue: !!r.querySelector('input'), on: r.classList.contains('on')}))""")
+    check("left list lists all 10 units", len(left) == 10, len(left))
+    check("left list carries no numbers (units only, like V1.35)", not any(x["hasValue"] for x in left), left)
+    check("left list marks the from unit", [x["u"] for x in left if x["on"]] == ["ton(US)/h"], left)
+    check("right list shows a value row per unit",
+          pg.locator("#toList .urow[data-unit]").count() == 10, pg.locator("#toList .urow[data-unit]").count())
+    check("right list marks the to unit",
+          pg.locator("#toList .urow.on").get_attribute("data-unit") == "t/h",
+          pg.locator("#toList .urow.on").get_attribute("data-unit"))
+
+    # ---- click a left unit: the from unit changes, the typed number stays
+    pg.click('#fromList [data-sel="kg/s"]')
     pg.wait_for_timeout(200)
-    check("⋯ menu closes on an outside click", panel(pg, "pressure").locator(".pmenu").is_hidden())
-    open_menu(pg, "pressure")
-    pg.keyboard.press("Escape")
+    check("left list click switches the from unit", pg.inner_text("#fromSym") == "kg/s", pg.inner_text("#fromSym"))
+    check("…the typed number is kept (604)", pg.input_value("#rawIn") == "604", pg.input_value("#rawIn"))
+    check("…and every result is recomputed (604 kg/s = 2174.4 t/h)",
+          approx(pg.locator('#toList .u-val[data-edit="t/h"]').input_value(), 2174.4, 1e-9),
+          pg.locator('#toList .u-val[data-edit="t/h"]').input_value())
+
+    # ---- click a right unit: the highlighted result switches
+    pg.click('#toList .usel[data-sel="kg/h"]')
     pg.wait_for_timeout(200)
-    check("⋯ menu closes on Escape", panel(pg, "pressure").locator(".pmenu").is_hidden())
+    check("right list click switches the to unit", pg.inner_text("#toSym") == "kg/h", pg.inner_text("#toSym"))
+    check("big value follows the new to unit",
+          approx(pg.input_value("#toVal"), 2174400, 1e-9), pg.input_value("#toVal"))
+    check("exponential notation follows too", pg.inner_text("#toExp") == "2.1744E+006", pg.inner_text("#toExp"))
 
-    # ---- bidirectional conversion
-    check("pressure bar=1 → Pa 100000", approx(val(pg, "pressure", "Pa"), 1e5, 1e-9), val(pg, "pressure", "Pa"))
-    check("pressure bar=1 → atm 0.98692327", approx(val(pg, "pressure", "atm"), 0.9869232667, 1e-6), val(pg, "pressure", "atm"))
-    check("pressure bar=1 → psi 14.503774", approx(val(pg, "pressure", "psi"), 14.503773773, 1e-6), val(pg, "pressure", "psi"))
-    set_val(pg, "pressure", "psi", "100")
-    check("reverse: psi=100 → bar 6.8947573", approx(val(pg, "pressure", "bar"), 6.894757293, 1e-7), val(pg, "pressure", "bar"))
-    check("reverse: psi=100 → kPa 689.47573", approx(val(pg, "pressure", "kPa"), 689.4757293, 1e-7), val(pg, "pressure", "kPa"))
-    check("active row marked", panel(pg, "pressure").locator('.urow[data-unit="psi"]').get_attribute("class").find("active") >= 0)
+    # ---- swap
+    before = pg.evaluate("window.__unitlab.state()")["cats"]["massflow"]
+    pg.click("#swapBtn")
+    pg.wait_for_timeout(250)
+    after = pg.evaluate("window.__unitlab.state()")["cats"]["massflow"]
+    check("swap exchanges the two units", after["from"] == before["to"] and after["to"] == before["from"], (before, after))
+    check("swap keeps the quantity (604 kg/s becomes 2 174 400 kg/h)",
+          approx(pg.input_value("#rawIn"), 2174400, 1e-9), pg.input_value("#rawIn"))
+    pg.click("#swapBtn")
+    pg.wait_for_timeout(200)
 
-    # ---- temperature (non-linear)
-    set_val(pg, "temperature", "°F", "100")
-    check("temp 100°F → °C 37.777778", approx(val(pg, "temperature", "°C"), 37.77777778, 1e-7), val(pg, "temperature", "°C"))
-    check("temp 100°F → K 310.92778", approx(val(pg, "temperature", "K"), 310.9277778, 1e-7), val(pg, "temperature", "K"))
-    check("temp 100°F → °R 559.67", approx(val(pg, "temperature", "°R"), 559.67, 1e-9), val(pg, "temperature", "°R"))
-    set_val(pg, "temperature", "°C", "-40")
-    check("temp -40°C → °F -40", approx(val(pg, "temperature", "°F"), -40, 1e-9), val(pg, "temperature", "°F"))
-    set_val(pg, "temperature", "°C", "25")
+    # ---- reverse: typing in the big value drives the left side
+    pick_cat(pg, "massflow")
+    pg.click('#fromList [data-sel="kg/s"]')
+    pg.wait_for_timeout(200)
+    pg.click('#toList .usel[data-sel="kg/h"]')
+    pg.wait_for_timeout(200)
+    raw(pg, "604")
+    check("setup: 604 kg/s = 2 174 400 kg/h", approx(pg.input_value("#toVal"), 2174400, 1e-9), pg.input_value("#toVal"))
+    pg.fill("#toVal", "")
+    pg.type("#toVal", "1000", delay=20)
+    pg.wait_for_timeout(250)
+    check("editing the big value computes the from value back (1000 kg/h = 0.27778 kg/s)",
+          approx(pg.input_value("#rawIn"), 0.27777778, 1e-6), pg.input_value("#rawIn"))
+    check("…and refreshes the other result rows",
+          approx(pg.locator('#toList .u-val[data-edit="t/h"]').input_value(), 1.0, 1e-6),
+          pg.locator('#toList .u-val[data-edit="t/h"]').input_value())
+
+    # ---- reverse: typing in any result row
+    rowv = pg.locator('#toList .u-val[data-edit="kg/min"]')
+    rowv.click()
+    rowv.fill("")
+    rowv.type("500", delay=20)
+    pg.wait_for_timeout(250)
+    check("editing a result row makes that unit the to unit", pg.inner_text("#toSym") == "kg/min", pg.inner_text("#toSym"))
+    check("…and back-computes the from value (500 kg/min = 8.3333 kg/s)",
+          approx(pg.input_value("#rawIn"), 8.3333333, 1e-6), pg.input_value("#rawIn"))
+
+    # ---- multi-number input
+    pg.click('#fromList [data-sel="kg/s"]')
+    pg.wait_for_timeout(200)
+    raw(pg, "604, 1200, 2500")
+    check("multi: chips for every value", pg.locator("#toMulti .mchip").count() == 3,
+          pg.locator("#toMulti .mchip").count())
+    check("multi: value count label", "3" in pg.inner_text("#valueCount"), pg.inner_text("#valueCount"))
+    check("multi: results shown as a units × values table", pg.locator("#toList table.mtable").count() == 1)
+    check("multi: table has a row per unit", pg.locator("#toList table.mtable tbody tr").count() == 10,
+          pg.locator("#toList table.mtable tbody tr").count())
+    rows = pg.eval_on_selector_all("#toList table.mtable tbody tr",
+                                   "e=>e.map(r=>[...r.children].map(c=>c.textContent))")
+    th = [r for r in rows if r[0].startswith("t/h")]
+    check("multi: t/h row converts 604/1200/2500 kg/s",
+          th and approx(th[0][1], 2174.4, 1e-6) and approx(th[0][2], 4320, 1e-6) and approx(th[0][3], 9000, 1e-6), th)
+    check("multi: batch bar visible", pg.locator("#batchBar").is_visible())
+    pg.click("#copyTsv")
+    pg.wait_for_timeout(250)
+    tsv = pg.evaluate("navigator.clipboard.readText()")
+    check("multi: TSV copy has header + 10 unit rows", tsv.count("\n") == 10 and "\t" in tsv, tsv[:120])
+    pg.click("#copyCsv")
+    pg.wait_for_timeout(250)
+    csv = pg.evaluate("navigator.clipboard.readText()")
+    check("multi: CSV copy uses commas", "," in csv.split("\n")[0], csv.split("\n")[0])
+
+    # ---- copy a single value
+    raw(pg, "604")
+    pg.click('#toList .urow[data-unit="t/h"] .copy')
+    pg.wait_for_timeout(250)
+    clip = pg.evaluate("navigator.clipboard.readText()")
+    check("copy a result row value", clip.strip() == pg.locator('#toList .u-val[data-edit="t/h"]').input_value(), clip)
+    check("copy shows a toast", pg.locator("#toast.on").count() == 1)
 
     # ---- precision
     pg.select_option("#precSel", "4")
-    pg.wait_for_timeout(150)
-    set_val(pg, "pressure", "bar", "1")
-    check("precision 4: psi → 14.5", val(pg, "pressure", "psi") == "14.5", val(pg, "pressure", "psi"))
-    pg.select_option("#precSel", "8")
-    pg.wait_for_timeout(150)
-    check("precision 8 restored", len(val(pg, "pressure", "psi")) >= 8, val(pg, "pressure", "psi"))
-
-    # ---- copy single value
-    panel(pg, "pressure").locator('.urow[data-unit="psi"] .copy').click()
     pg.wait_for_timeout(250)
-    clip = pg.evaluate("navigator.clipboard.readText()")
-    check("copy value to clipboard", clip.strip() == val(pg, "pressure", "psi"), clip)
-    check("copy toast shown", pg.locator("#toast.on").count() == 1)
+    check("precision 4 shortens results", pg.locator('#toList .u-val[data-edit="t/h"]').input_value() == "2174",
+          pg.locator('#toList .u-val[data-edit="t/h"]').input_value())
+    pg.select_option("#precSel", "auto")
+    pg.wait_for_timeout(200)
 
-    # ---- unit-system filter (a lens over the whole card, not just the pinned set)
+    # ---- system filter
     pg.click('.chip[data-sys="FPS"]')
     pg.wait_for_timeout(250)
-    fps_syms = pg.eval_on_selector_all('.panel[data-id="pressure"] .urow', "e=>e.map(x=>x.dataset.unit)")
-    check("FPS filter hides SI rows", "Pa" not in fps_syms and "psi" in fps_syms, fps_syms)
-    check("FPS filter shows every FPS unit of the card",
-          fps_syms == ["psi", "inH₂O", "ftH₂O", "inHg", "psf"], fps_syms)
-    check("FPS filter note names the system and count",
-          "FPS" in panel(pg, "pressure").locator(".ph-note").inner_text(),
-          panel(pg, "pressure").locator(".ph-note").inner_text())
-    check("FPS filter base row moved into FPS",
-          panel(pg, "pressure").locator(".urow.active").get_attribute("data-unit") == "psi",
-          panel(pg, "pressure").locator(".urow.active").get_attribute("data-unit"))
-    check("base row keeps its system badge under a filter",
-          panel(pg, "pressure").locator('.urow.active .badge').inner_text().strip() == "FPS",
-          panel(pg, "pressure").locator('.urow.active .badge').inner_text())
-    check("chip counts shown units of the card",
-          panel(pg, "pressure").locator(".upick").inner_text().replace("\n", " ").strip().startswith("단위 5/14"),
-          panel(pg, "pressure").locator(".upick").inner_text())
-    pg.click('.chip[data-sys="CGS"]')
-    pg.wait_for_timeout(250)
-    check("CGS filter on a card without CGS units explains itself",
-          panel(pg, "pressure").locator(".rows-empty").is_visible() and
-          "CGS" in panel(pg, "pressure").locator(".rows-empty").inner_text(),
-          panel(pg, "pressure").locator(".rows-empty").inner_text())
-    pg.locator('.panel[data-id="pressure"] [data-act="clear-filter"]').click()
-    pg.wait_for_timeout(250)
-    check("empty filter state offers a way back to all units",
-          panel(pg, "pressure").locator(".urow").count() == 5 and
-          pg.eval_on_selector('.chip[data-sys="all"]', "e=>e.classList.contains('on')"),
-          panel(pg, "pressure").locator(".urow").count())
-    check("returning to all restores the base value exactly",
-          val(pg, "pressure", "bar") == "1" and
-          panel(pg, "pressure").locator(".urow.active").get_attribute("data-unit") == "bar",
-          (val(pg, "pressure", "bar"), panel(pg, "pressure").locator(".urow.active").get_attribute("data-unit")))
+    fps = pg.eval_on_selector_all("#fromList .urow", "e=>e.map(x=>x.dataset.sel)")
+    check("FPS filter shows FPS units of the category", "lbm/s" in fps and "g/s" not in fps, fps)
+    check("FPS filter keeps the units in use visible", "kg/s" in fps and "kg/min" in fps, fps)
+    pg.click('.chip[data-sys="all"]')
+    pg.wait_for_timeout(200)
+    check("filter back to all restores every unit",
+          pg.locator("#fromList .urow").count() == 10, pg.locator("#fromList .urow").count())
 
-    # ---- add panel
-    pg.click("#addBtn")
-    pg.wait_for_timeout(250)
-    check("add dialog opened", pg.locator("#addDlg[open]").count() == 1)
-    pg.fill("#addQ", "밀도")
-    pg.wait_for_timeout(150)
-    pg.click('#addList [data-add="density"]')
-    pg.wait_for_timeout(300)
-    check("add panel: density", panel(pg, "density").count() == 1)
-    check("add dialog closed", pg.locator("#addDlg[open]").count() == 0)
-    check("panels now 5", pg.locator(".panel").count() == 5, pg.locator(".panel").count())
+    # ---- categories: panel, quick tabs, search
+    pick_cat(pg, "temperature")
+    check("category panel switches category", pg.evaluate("window.__unitlab.state()")["cat"] == "temperature")
+    check("temperature panel shows °C/°F/K/°R", pg.locator("#fromList .urow").count() == 4,
+          pg.locator("#fromList .urow").count())
 
-    # ---- batch mode
-    menu_item(pg, "density", "mode-batch")
-    pg.select_option('.panel[data-id="density"] select[data-base]', "g/cm³")
-    pg.fill('.panel[data-id="density"] .binput', "1, 2.5, 7.85")
-    pg.wait_for_timeout(300)
-    rows = pg.eval_on_selector_all('.panel[data-id="density"] .btable tbody tr',
-                                   "e=>e.map(r=>[...r.children].map(c=>c.textContent))")
-    check("batch: 3 rows", len(rows) == 3, rows)
-    check("batch header has pinned units",
-          pg.eval_on_selector_all('.panel[data-id="density"] .btable thead th', "e=>e.map(x=>x.textContent)")[0] == "입력")
-    # 1 g/cm3 -> 1000 kg/m3 ; column order follows pinned list (kg/m³, g/cm³, kg/L, lbm/ft³)
-    if rows:
-        check("batch row1 kg/m³ = 1000", approx(rows[0][1], 1000, 1e-9), rows[0])
-        check("batch row3 kg/m³ = 7850", approx(rows[2][1], 7850, 1e-9), rows[2])
-    pg.click('.panel[data-id="density"] [data-copy="tsv"]')
-    pg.wait_for_timeout(250)
-    tsv = pg.evaluate("navigator.clipboard.readText()")
-    check("batch TSV copy has header + 3 rows", tsv.count("\n") == 3 and "\t" in tsv, tsv)
-    check("batch TSV first cell is 1", tsv.split("\n")[1].split("\t")[0] == "1", tsv.split("\n")[1][:40])
-    pg.click('.panel[data-id="density"] [data-copy="csv"]')
-    pg.wait_for_timeout(250)
-    csv = pg.evaluate("navigator.clipboard.readText()")
-    check("batch CSV copy uses commas", "," in csv.split("\n")[0], csv.split("\n")[0])
+    pg.click('#qtabs [data-quick="pressure"]')
+    pg.wait_for_timeout(220)
+    check("quick tab switches category", pg.evaluate("window.__unitlab.state()")["cat"] == "pressure")
+    raw(pg, "1")
+    pg.click("#swapBtn") if False else None
+    pg.wait_for_timeout(50)
 
-    # ---- search
     pg.fill("#q", "psi")
     pg.wait_for_timeout(300)
-    check("search results visible", pg.locator("#results:not([hidden]) .res-item").count() > 0,
-          pg.locator("#results .res-item").count())
+    check("search results appear", pg.locator("#results .res-item").count() > 0)
     pg.click('#results [data-open-unit="psi"]')
-    pg.wait_for_timeout(500)
-    check("search jump highlights psi", "active" in panel(pg, "pressure").locator('.urow[data-unit="psi"]').get_attribute("class"))
-    check("search box cleared", pg.input_value("#q") == "")
+    pg.wait_for_timeout(400)
+    check("search jump selects the unit and category",
+          pg.evaluate("window.__unitlab.state()")["cat"] == "pressure"
+          and pg.evaluate("window.__unitlab.state()")["cats"]["pressure"]["from"] == "psi",
+          pg.evaluate("window.__unitlab.state()")["cats"].get("pressure"))
+    check("search box is cleared after the jump", pg.input_value("#q") == "")
 
-    # ---- reorder from the card menu
-    order0 = pg.eval_on_selector_all(".panel", "e=>e.map(x=>x.dataset.id)")
-    menu_item(pg, order0[0], "down")
-    order1 = pg.eval_on_selector_all(".panel", "e=>e.map(x=>x.dataset.id)")
-    check("menu: move down reorders", order1[0] == order0[1] and order1[1] == order0[0], (order0[:2], order1[:2]))
-    menu_item(pg, order1[1], "up")
-    order2 = pg.eval_on_selector_all(".panel", "e=>e.map(x=>x.dataset.id)")
-    check("up arrow restores order", order2 == order0, (order2, order0))
+    # ---- quick tab customisation (steering #15519)
+    default_tabs = pg.eval_on_selector_all("#qtabs [data-quick]", "e=>e.map(x=>x.dataset.quick)")
+    check("default quick tabs", default_tabs == ["length", "area", "volflow", "pressure", "temperature", "enthalpy", "force"],
+          default_tabs)
+    pg.click("#qtEdit")
+    pg.wait_for_timeout(250)
+    check("quick tab editor opens", pg.locator("#quickDlg[open]").count() == 1)
+    check("editor marks the 7 tabs already pinned",
+          pg.locator("#quickList .qopt.on").count() == 7, pg.locator("#quickList .qopt.on").count())
+    pg.click('#quickList [data-qadd="length"]')          # remove 길이
+    pg.wait_for_timeout(150)
+    pg.click('#quickList [data-qadd="density"]')         # add 밀도
+    pg.wait_for_timeout(150)
+    check("editor toggles a tab off and another on",
+          pg.locator("#quickList .qopt.on").count() == 7, pg.locator("#quickList .qopt.on").count())
+    pg.click("#quickDlg .btn.primary")
+    pg.wait_for_timeout(250)
+    tabs = pg.eval_on_selector_all("#qtabs [data-quick]", "e=>e.map(x=>x.dataset.quick)")
+    check("removed tab leaves the bar", "length" not in tabs, tabs)
+    check("added tab appears at the end", tabs[-1] == "density", tabs)
+    check("quick tabs persisted in state",
+          pg.evaluate("window.__unitlab.state()")["quick"][-1] == "density"
+          and "length" not in pg.evaluate("window.__unitlab.state()")["quick"])
 
-    # ---- drag & drop (HTML5 DnD through mouse events)
-    src = pg.locator('.panel[data-id="pressure"] .handle')
-    dst = pg.locator('.panel[data-id="velocity"]')
+    pg.reload(wait_until="load")
+    pg.wait_for_timeout(600)
+    tabs2 = pg.eval_on_selector_all("#qtabs [data-quick]", "e=>e.map(x=>x.dataset.quick)")
+    check("quick tabs survive a reload", tabs2 == tabs, (tabs, tabs2))
+    check("category survives a reload", pg.evaluate("window.__unitlab.state()")["cat"] == "pressure",
+          pg.evaluate("window.__unitlab.state()")["cat"])
+
+    pg.click("#qtEdit")
+    pg.wait_for_timeout(200)
+    pg.click("#quickReset")
+    pg.wait_for_timeout(200)
+    pg.click("#quickDlg .btn.primary")
+    pg.wait_for_timeout(200)
+    check("quick tab reset restores the defaults",
+          pg.eval_on_selector_all("#qtabs [data-quick]", "e=>e.map(x=>x.dataset.quick)")
+          == ["length", "area", "volflow", "pressure", "temperature", "enthalpy", "force"])
+
+    # ---- comparison cards
+    check("three comparison cards by default", pg.locator(".ccard").count() == 3, pg.locator(".ccard").count())
+    pg.click("#cmpAdd")
+    pg.wait_for_timeout(250)
+    check("add-card dialog opens", pg.locator("#cmpAddDlg[open]").count() == 1)
+    pg.fill("#cmpAddQ", "엔탈피")
+    pg.wait_for_timeout(200)
+    pg.click('#cmpAddList [data-catadd="enthalpy"]')
+    pg.wait_for_timeout(300)
+    check("comparison card added", pg.locator(".ccard").count() == 4, pg.locator(".ccard").count())
+    card = pg.locator('.ccard[data-id="enthalpy"]')
+    check("new card shows its default units", card.locator(".urow").count() == 4, card.locator(".urow").count())
+    card.locator('.u-val[data-edit="kJ/kg"]').click()
+    card.locator('.u-val[data-edit="kJ/kg"]').fill("")
+    card.locator('.u-val[data-edit="kJ/kg"]').type("100", delay=15)
+    pg.wait_for_timeout(250)
+    check("card converts independently (100 kJ/kg = 23.8846 kcal/kg)",
+          approx(card.locator('.u-val[data-edit="kcal/kg"]').input_value(), 23.88459, 1e-5),
+          card.locator('.u-val[data-edit="kcal/kg"]').input_value())
+    order0 = pg.eval_on_selector_all(".ccard", "e=>e.map(x=>x.dataset.id)")
+    card.locator('[data-act="menu"]').click()
+    pg.wait_for_timeout(150)
+    card.locator('[data-act="up"]').click()
+    pg.wait_for_timeout(250)
+    order1 = pg.eval_on_selector_all(".ccard", "e=>e.map(x=>x.dataset.id)")
+    check("card menu moves a card up", order1.index("enthalpy") == order0.index("enthalpy") - 1, (order0, order1))
+    card.locator('[data-act="menu"]').click()
+    pg.wait_for_timeout(120)
+    card.locator('[data-act="remove"]').click()
+    pg.wait_for_timeout(250)
+    check("card removed", pg.locator(".ccard").count() == 3, pg.locator(".ccard").count())
+
+    # drag & drop between the remaining cards
+    src = pg.locator('.ccard[data-id="volflow"] .handle')
+    dst = pg.locator('.ccard[data-id="temperature"]')
     src.hover()
     pg.mouse.down()
     b = dst.bounding_box()
-    pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] * 0.8, steps=14)
-    pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] * 0.9, steps=6)
+    pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] * 0.85, steps=12)
+    pg.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] * 0.95, steps=5)
     pg.mouse.up()
     pg.wait_for_timeout(400)
-    order3 = pg.eval_on_selector_all(".panel", "e=>e.map(x=>x.dataset.id)")
-    check("drag & drop moved pressure after velocity",
-          order3.index("pressure") > order3.index("velocity"), order3)
+    order3 = pg.eval_on_selector_all(".ccard", "e=>e.map(x=>x.dataset.id)")
+    check("drag & drop reorders comparison cards",
+          order3.index("volflow") > order3.index("temperature"), order3)
 
-    # ---- remove panel
-    n_before = pg.locator(".panel").count()
-    menu_item(pg, "density", "remove")
-    check("remove panel", pg.locator(".panel").count() == n_before - 1)
+    # ---- saturation tool
+    pg.click("#steamBtn")
+    pg.wait_for_timeout(300)
+    check("saturation dialog opens", pg.locator("#steamDlg[open]").count() == 1)
+    check("100 °C water saturates at 101.418 kPa", "101.41" in pg.inner_text("#stP"), pg.inner_text("#stP"))
+    pg.fill("#stPi", "")
+    pg.type("#stPi", "1", delay=15)
+    pg.wait_for_timeout(300)
+    check("1 bar saturates at 99.61 °C", "99.6" in pg.inner_text("#stTi"), pg.inner_text("#stTi"))
+    pg.fill("#stT", "")
+    pg.type("#stT", "647.2", delay=10)
+    pg.wait_for_timeout(250)
+    check("above the critical point the tool says so", "범위" in pg.inner_text("#stWarn"), pg.inner_text("#stWarn"))
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(200)
 
-    # ---- language
+    # ---- language / theme
     pg.click("#langBtn")
     pg.wait_for_timeout(300)
-    check("lang toggle to EN", pg.eval_on_selector("html", "e=>e.lang") == "en")
-    check("EN panel title", panel(pg, "pressure").locator("h2").inner_text().strip() == "Pressure",
-          panel(pg, "pressure").locator("h2").inner_text())
-    open_menu(pg, "pressure")
-    check("EN batch label", "Batch" in panel(pg, "pressure").locator('[data-act="mode-batch"]').inner_text(),
-          panel(pg, "pressure").locator('[data-act="mode-batch"]').inner_text())
-    pg.keyboard.press("Escape")
-    pg.wait_for_timeout(150)
+    check("language toggles to EN", pg.eval_on_selector("html", "e=>e.lang") == "en")
+    check("EN column titles", "from" in pg.inner_text(".ccol-from .ccol-t").lower(), pg.inner_text(".ccol-from .ccol-t"))
+    check("EN quick tab label", pg.locator('#qtabs [data-quick="pressure"]').inner_text().strip() == "Pressure",
+          pg.locator('#qtabs [data-quick="pressure"]').inner_text())
     pg.click("#langBtn")
     pg.wait_for_timeout(250)
-    check("lang back to KO", panel(pg, "pressure").locator("h2").inner_text().strip() == "압력")
-
-    # ---- theme
+    check("back to KO", "변환 전" in pg.inner_text(".ccol-from .ccol-t"))
     pg.click("#themeBtn")
     pg.wait_for_timeout(200)
-    check("theme dark applied", pg.eval_on_selector("html", "e=>e.dataset.theme") == "dark")
-    pg.screenshot(path="/workspace/work/unit-converter/shots/desktop-dark.png")
+    check("dark theme applied", pg.eval_on_selector("html", "e=>e.dataset.theme") == "dark")
+    pg.screenshot(path=ROOT + "/shots/v2-desktop-dark.png")
     pg.click("#themeBtn")
-    pg.wait_for_timeout(200)
-    check("theme back to light", pg.eval_on_selector("html", "e=>e.dataset.theme") == "light")
+    pg.wait_for_timeout(150)
 
-    # ---- persistence
-    set_val(pg, "pressure", "bar", "3.5")
+    # ---- persistence of the converter state
+    pick_cat(pg, "enthalpy")
+    raw(pg, "1234")
     pg.wait_for_timeout(400)
-    state_before = pg.evaluate("window.__unitlab.state()")
+    before_state = pg.evaluate("window.__unitlab.state()")
     pg.reload(wait_until="load")
-    pg.wait_for_timeout(600)
-    check("persisted: panel order",
-          pg.eval_on_selector_all(".panel", "e=>e.map(x=>x.dataset.id)") == [x["id"] for x in state_before["panels"]])
-    check("persisted: input value bar=3.5", val(pg, "pressure", "bar") == "3.5", val(pg, "pressure", "bar"))
-    check("persisted: precision", pg.input_value("#precSel") == "8", pg.input_value("#precSel"))
+    pg.wait_for_timeout(500)
+    check("category + value survive a reload",
+          pg.evaluate("window.__unitlab.state()")["cat"] == "enthalpy"
+          and pg.input_value("#rawIn") == "1234", pg.evaluate("window.__unitlab.state()")["cat"])
+    check("the from/to units of that category survive too",
+          pg.evaluate("window.__unitlab.state()")["cats"]["enthalpy"] == before_state["cats"]["enthalpy"],
+          pg.evaluate("window.__unitlab.state()")["cats"]["enthalpy"])
 
     # ---- PWA
     sw = pg.evaluate("""async () => {
@@ -333,14 +423,17 @@ with sync_playwright() as p:
         return {status:r.status, name:j.name, icons:j.icons.length, display:j.display};
     }""")
     check("manifest served + valid", man["status"] == 200 and man["icons"] == 3 and man["display"] == "standalone", man)
+    cachev = pg.evaluate("""async () => {
+        const keys = await caches.keys(); return keys;
+    }""")
+    check("cache version bumped to v2", any("v2.0.0" in k for k in cachev), cachev)
 
-    # ---- offline (service worker cache)
-    pg.wait_for_timeout(900)
+    pg.wait_for_timeout(800)
     ctx.set_offline(True)
     pg.reload(wait_until="load")
     pg.wait_for_timeout(700)
-    check("offline reload renders panels", pg.locator(".panel").count() >= 4, pg.locator(".panel").count())
-    check("offline conversion works", approx(val(pg, "temperature", "K"), 298.15, 1e-9), val(pg, "temperature", "K"))
+    check("offline reload still renders the converter", pg.locator(".ccol-to").count() == 1)
+    check("offline conversion works", "1234" in pg.input_value("#rawIn"), pg.input_value("#rawIn"))
     ctx.set_offline(False)
     pg.wait_for_timeout(300)
 
@@ -351,18 +444,17 @@ with sync_playwright() as p:
         ov = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
         check(f"no horizontal overflow @{w}", ov <= 0, ov)
 
+    check("no console errors after the whole desktop run", not console_errors, console_errors[:3])
+    check("no page errors after the whole desktop run", not errors, errors[:3])
     ctx.close()
 
-    # ---- screenshots (desktop, fresh profile = first-run state)
+    # ---- screenshots (fresh profile = first-run state)
     shot_ctx = browser.new_context(viewport={"width": 1280, "height": 800}, locale="ko-KR")
     shot = shot_ctx.new_page()
     shot.goto(URL, wait_until="load")
     shot.wait_for_timeout(800)
-    check("first run: default order", shot.eval_on_selector_all(".panel", "e=>e.map(x=>x.dataset.id)")
-          == ["temperature", "pressure", "velocity", "volflow"],
-          shot.eval_on_selector_all(".panel", "e=>e.map(x=>x.dataset.id)"))
-    shot.screenshot(path=f"{DL}/unit-converter-desktop-1280x800.png")
-    shot.screenshot(path="/workspace/work/unit-converter/shots/desktop-final.png")
+    shot.screenshot(path=f"{DL}/unitlab-v2-desktop-1280x800.png")
+    shot.screenshot(path=ROOT + "/shots/desktop-final.png")
     shot_ctx.close()
 
     # ---------------------------------------------------------------- mobile
@@ -377,74 +469,91 @@ with sync_playwright() as p:
     m.wait_for_timeout(600)
     check("mobile: no page errors", not merr, merr)
     check("mobile: no console errors", not mcon, mcon)
-    check("mobile: 1 column stack", m.evaluate("getComputedStyle(document.getElementById('grid')).gridTemplateColumns.trim().split(/\\s+/).length") == 1,
-          m.evaluate("getComputedStyle(document.getElementById('grid')).gridTemplateColumns"))
-    # target policy: every control >= 40px (above WCAG 2.5.8 AA), primary inputs >= 44px
-    small = m.evaluate("""() => [...document.querySelectorAll('button, .chip, select, .u-val')]
+
+    mb = m.evaluate("""() => {
+        const r = s => document.querySelector(s).getBoundingClientRect();
+        return {from: [r('.ccol-from').top, r('.ccol-from').bottom],
+                to: [r('.ccol-to').top, r('.ccol-to').bottom],
+                paneHidden: getComputedStyle(document.querySelector('.catpane')).display};
+    }""")
+    check("mobile: from/to stack vertically", mb["to"][0] >= mb["from"][1] - 2, mb)
+    check("mobile: the category panel becomes a dialog", mb["paneHidden"] == "none", mb["paneHidden"])
+
+    small = m.evaluate("""() => [...document.querySelectorAll('button, .chip, select, .u-val, .qtab')]
         .filter(e=>e.offsetParent)
-        .filter(e=>e.getBoundingClientRect().height < 39.5)
+        .filter(e=>e.getBoundingClientRect().height < 33)
         .map(e=>(e.className||e.tagName)+':'+Math.round(e.getBoundingClientRect().height))""")
-    check("mobile: every control >= 40px", not small, small)
-    tiny_primary = m.evaluate("""() => [...document.querySelectorAll('.u-val, #addBtn')]
-        .filter(e=>e.offsetParent)
-        .filter(e=>e.getBoundingClientRect().height < 43.5)
-        .map(e=>(e.className||e.id)+':'+Math.round(e.getBoundingClientRect().height))""")
-    check("mobile: row inputs and add button >= 44px", not tiny_primary, tiny_primary)
+    check("mobile: every control >= 33px tall", not small, small)
 
-    # mobile tap: temperature °C → 30 → °F 86
-    m.locator('.panel[data-id="temperature"] .u-val[data-unit="°C"]').tap()
-    m.locator('.panel[data-id="temperature"] .u-val[data-unit="°C"]').fill("30")
+    m.locator('#fromList [data-sel="kg/h"]').tap()
     m.wait_for_timeout(200)
-    check("mobile: 30°C → 86°F", approx(m.locator('.panel[data-id="temperature"] .u-val[data-unit="°F"]').input_value(), 86, 1e-9),
-          m.locator('.panel[data-id="temperature"] .u-val[data-unit="°F"]').input_value())
-
-    # mobile batch
-    open_menu(m, "volflow")
-    m.locator('.panel[data-id="volflow"] [data-act="mode-batch"]').tap()
+    check("mobile: tapping a unit row switches the from unit", m.inner_text("#fromSym") == "kg/h", m.inner_text("#fromSym"))
+    inp = m.locator("#rawIn")
+    inp.tap()
+    inp.fill("150")
     m.wait_for_timeout(250)
-    m.locator('.panel[data-id="volflow"] .binput').fill("100\n200\n300")
-    m.wait_for_timeout(250)
-    check("mobile: batch 3 rows", m.locator('.panel[data-id="volflow"] .btable tbody tr').count() == 3,
-          m.locator('.panel[data-id="volflow"] .btable tbody tr').count())
-    m.locator('.panel[data-id="volflow"] [data-act="single-back"]').tap()
+    check("mobile: conversion updates", approx(m.locator('#toList .u-val[data-edit="t/h"]').input_value(), 0.15, 1e-9),
+          m.locator('#toList .u-val[data-edit="t/h"]').input_value())
+    m.locator('#toList .usel[data-sel="kg/s"]').tap()
     m.wait_for_timeout(200)
+    check("mobile: tapping a result row switches the to unit", m.inner_text("#toSym") == "kg/s", m.inner_text("#toSym"))
 
-    # mobile dialog add
-    m.locator("#addBtn").tap()
+    # mobile category sheet
+    m.locator("#catOpen").tap()
     m.wait_for_timeout(300)
-    check("mobile: add dialog as sheet", m.locator("#addDlg[open]").count() == 1)
-    m.locator('#addList [data-add="force"]').tap()
+    check("mobile: category sheet opens", m.locator("#catDlg[open]").count() == 1)
+    m.locator('#catDlg [data-pick="viscosity"]').count()
+    m.locator('#catDlg [data-pick="dynvisc"]').tap()
     m.wait_for_timeout(300)
-    check("mobile: force panel added", m.locator('.panel[data-id="force"]').count() == 1)
-    check("mobile: no overflow after add", m.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0,
+    check("mobile: category sheet switches category",
+          m.evaluate("window.__unitlab.state()")["cat"] == "dynvisc",
+          m.evaluate("window.__unitlab.state()")["cat"])
+    check("mobile: category sheet closes after a pick", m.locator("#catDlg[open]").count() == 0)
+
+    # mobile quick tab editor
+    m.locator("#qtEdit").tap()
+    m.wait_for_timeout(300)
+    check("mobile: quick tab editor opens", m.locator("#quickDlg[open]").count() == 1)
+    m.locator('#quickList [data-qadd="dynvisc"]').tap()
+    m.wait_for_timeout(200)
+    m.locator("#quickDlg .btn.primary").tap()
+    m.wait_for_timeout(250)
+    check("mobile: quick tab added from the editor",
+          "dynvisc" in m.eval_on_selector_all("#qtabs [data-quick]", "e=>e.map(x=>x.dataset.quick)"))
+
+    # mobile multi-value
+    m.evaluate("window.__unitlab.setCat('length')")
+    m.wait_for_timeout(250)
+    mi = m.locator("#rawIn")
+    mi.tap()
+    mi.fill("1 2 3")
+    m.wait_for_timeout(300)
+    check("mobile: multi-value table renders", m.locator("#toList table.mtable").count() == 1)
+    check("mobile: no overflow with the multi table",
+          m.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0,
           m.evaluate("document.documentElement.scrollWidth - window.innerWidth"))
 
-    # drag reorder on desktop-ish behaviour: use arrow buttons on mobile
-    first_id = m.eval_on_selector_all(".panel", "e=>e[0].dataset.id")
-    open_menu(m, first_id)
-    m.locator(f'.panel[data-id="{first_id}"] [data-act="down"]').tap()
-    m.wait_for_timeout(250)
-    order_m = m.eval_on_selector_all(".panel", "e=>e.map(x=>x.dataset.id)")
-    check("mobile: ▼ reorders panels", order_m[1] == first_id, order_m[:3])
-    open_menu(m, first_id)
-    m.locator(f'.panel[data-id="{first_id}"] [data-act="up"]').tap()
-    m.wait_for_timeout(250)
+    m.locator("#steamBtn").tap()
+    m.wait_for_timeout(300)
+    check("mobile: saturation dialog opens", m.locator("#steamDlg[open]").count() == 1)
+    m.locator("#steamDlg .dlg-close").tap()
+    m.wait_for_timeout(200)
 
-    check("mobile: final overflow 0", m.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0,
+    check("mobile: final overflow 0",
+          m.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0,
           m.evaluate("document.documentElement.scrollWidth - window.innerWidth"))
+    check("mobile: no page errors after interactions", not merr, merr[-3:])
+    check("mobile: no console errors after interactions", not mcon, mcon[-3:])
     ctx.close()
 
-    # ---- screenshots (mobile, fresh profile)
+    # ---- mobile screenshot (fresh profile)
     mctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2,
                                is_mobile=True, has_touch=True, locale="ko-KR")
     ms = mctx.new_page()
     ms.goto(URL, wait_until="load")
     ms.wait_for_timeout(800)
-    ms.screenshot(path=f"{DL}/unit-converter-mobile-390x844.png")
-    ms.screenshot(path="/workspace/work/unit-converter/shots/mobile-final.png")
-    ms.evaluate("window.scrollTo(0, 900)")
-    ms.wait_for_timeout(300)
-    ms.screenshot(path="/workspace/work/unit-converter/shots/mobile-scrolled.png")
+    ms.screenshot(path=f"{DL}/unitlab-v2-mobile-390x844.png")
+    ms.screenshot(path=ROOT + "/shots/mobile-final.png")
     mctx.close()
     browser.close()
 

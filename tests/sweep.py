@@ -1,122 +1,147 @@
 #!/usr/bin/env python3
-"""UnitLab full-catalogue sweep: every category on screen at once, every panel rendered,
-value conversion cross-checked against the engine, overflow + console checked at 5 widths."""
-import os, http.server, socketserver, threading, functools, json, sys
+"""UnitLab v2 full-catalogue sweep.
+
+Walks every one of the 60 categories through the real UI and checks that
+  * both columns render a row for every unit of the category,
+  * no value is NaN / Infinity / undefined / empty when a value is entered,
+  * the numbers on screen equal the engine's own conversion,
+  * the big value and its exponential form agree with the table,
+  * a multi-number entry produces a full units × values table,
+  * no horizontal overflow at 390 / 412 / 768 / 1280 with the widest categories,
+  * no console or page errors anywhere along the way.
+
+Run:  python3 tests/sweep.py
+"""
+import os, sys, functools, http.server, socketserver, threading, json
 
 LIBS = "/workspace/work/_browser_libs/usr/lib/x86_64-linux-gnu"
 if os.path.isdir(LIBS):
     os.environ["LD_LIBRARY_PATH"] = LIBS + ":" + os.environ.get("LD_LIBRARY_PATH", "")
+
 from playwright.sync_api import sync_playwright
 
-ROOT = "/workspace/work/unit-converter"; os.chdir(ROOT)
+ROOT = "/workspace/work/unit-converter"
+PORT = 8961
+os.chdir(ROOT)
 h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=ROOT)
-class Q(socketserver.TCPServer): allow_reuse_address = True
-srv = Q(("127.0.0.1", 8961), h); threading.Thread(target=srv.serve_forever, daemon=True).start()
-URL = "http://127.0.0.1:8961/index.html"
+
+
+class Q(socketserver.TCPServer):
+    allow_reuse_address = True
+
+
+srv = Q(("127.0.0.1", PORT), h)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+URL = f"http://127.0.0.1:{PORT}/index.html"
 
 fails = []
+
+
 def check(name, cond, detail=""):
-    if not cond: fails.append((name, detail))
-    print(("PASS  " if cond else "FAIL  ") + name + (("  — " + str(detail)[:200]) if not cond else ""))
+    if not cond:
+        fails.append((name, str(detail)[:300]))
+    print(("PASS  " if cond else "FAIL  ") + name + (("  — " + str(detail)[:300]) if not cond else ""))
+
 
 with sync_playwright() as p:
     b = p.chromium.launch()
-    ctx = b.new_context(viewport={"width": 1440, "height": 900}, locale="ko-KR")
+    ctx = b.new_context(viewport={"width": 1280, "height": 900}, locale="ko-KR")
     pg = ctx.new_page()
     errs, cons = [], []
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.on("console", lambda m: cons.append(m.text) if m.type == "error" else None)
-    pg.goto(URL, wait_until="load"); pg.wait_for_timeout(500)
+    pg.goto(URL, wait_until="load")
+    pg.wait_for_timeout(500)
 
-    cats = pg.evaluate("window.UC.cats.map(c=>({id:c.id, defaults:c.defaults, units:c.units.length, base:c.base.sym}))")
-    state = {
-        "lang": "ko", "theme": "light", "sig": "auto", "system": "all",
-        "panels": [{"id": c["id"], "mode": "single", "pinned": c["defaults"],
-                    "input": {"unit": c["defaults"][0], "raw": "12.5"},
-                    "batch": {"raw": "", "base": c["defaults"][0]}} for c in cats]
-    }
-    pg.evaluate("s => localStorage.setItem('unitlab.state.v1', s)", json.dumps(state, ensure_ascii=False))
-    pg.reload(wait_until="load"); pg.wait_for_timeout(900)
+    cats = pg.evaluate("""() => UC.cats.map(c => ({id: c.id, ko: c.ko, n: c.units.length,
+        units: c.units.map(u => ({sym: u.sym, sys: u.sys}))}))""")
+    check("catalogue reachable from the page", len(cats) == 60, len(cats))
 
-    check("all categories rendered", pg.locator(".panel").count() == 25, pg.locator(".panel").count())
-    check("no page errors", not errs, errs)
-    check("no console errors", not cons, cons)
-
-    # each panel: row count equals pinned count, and every displayed value matches the engine
-    report = pg.evaluate("""() => {
-        const out = [];
-        for (const c of window.UC.cats) {
-            const el = document.querySelector('.panel[data-id="' + c.id + '"]');
-            if (!el) { out.push({id:c.id, error:'missing panel'}); continue; }
-            const rows = [...el.querySelectorAll('.urow')];
-            const vals = rows.map(r => ({sym: r.dataset.unit, v: r.querySelector('.u-val').value}));
-            out.push({id:c.id, cat:c, rows: rows.length, vals: vals, pinned: c.defaults.length});
-        }
-        return out;
-    }""")
-    bad = []
-    for r in report:
-        if "error" in r: bad.append(r); continue
-        if r["rows"] != r["pinned"]: bad.append({"id": r["id"], "why": "row count", "got": r["rows"], "want": r["pinned"]})
-        for cell in r["vals"]:
-            expect = pg.evaluate("a => window.UC.format(window.UC.convert(a[0], a[1], a[2], 12.5), 'auto')",
-                                 [r["id"], r["cat"]["defaults"][0], cell["sym"], cell["v"]])
-            if cell["v"] != expect:
-                bad.append({"id": r["id"], "unit": cell["sym"], "got": cell["v"], "want": expect})
-    check("every panel converts 12.5 correctly", not bad, bad[:6])
-
-    # all units of a category visible when everything is pinned (spot-check the largest: length 13)
-    pg.evaluate("""() => {
-        const s = JSON.parse(localStorage.getItem('unitlab.state.v1'));
-        const len = window.UC.cat('length');
-        s.panels.find(p => p.id === 'length').pinned = len.units.map(u => u.sym);
-        const pr = window.UC.cat('pressure');
-        s.panels.find(p => p.id === 'pressure').pinned = pr.units.map(u => u.sym);
-        localStorage.setItem('unitlab.state.v1', JSON.stringify(s));
-    }""")
-    pg.reload(wait_until="load"); pg.wait_for_timeout(700)
-    check("length panel shows all 13 units",
-          pg.locator('.panel[data-id="length"] .urow').count() == 13,
-          pg.locator('.panel[data-id="length"] .urow').count())
-    check("pressure panel shows all 14 units",
-          pg.locator('.panel[data-id="pressure"] .urow').count() == 14,
-          pg.locator('.panel[data-id="pressure"] .urow').count())
-
-    # negative + exponent + big/small input through the UI
-    pg.set_viewport_size({"width": 1280, "height": 800})
-    first = pg.locator('.panel[data-id="length"] .u-val').first
-    for raw, want_sym, want in [("-273.15", "ft", None), ("1e6", "mi", None), ("0.000001", "in", None)]:
-        first.click(); first.fill(raw); pg.wait_for_timeout(120)
-        got = pg.evaluate("""() => {
-            const el = document.querySelector('.panel[data-id="length"]');
-            const inp = el.querySelector('.u-val');
-            const m = [...el.querySelectorAll('.urow')].find(r => r.dataset.unit === 'mi').querySelector('.u-val');
-            return m.value;
+    for c in cats:
+        pg.evaluate("id => window.__unitlab.setCat(id)", c["id"])
+        pg.wait_for_timeout(45)
+        info = pg.evaluate("""() => {
+            const rows = [...document.querySelectorAll('#fromList .urow')];
+            const trows = [...document.querySelectorAll('#toList .urow[data-unit]')];
+            const vals = [...document.querySelectorAll('#toList .u-val')].map(i => i.value);
+            return {
+              from: rows.length, to: trows.length, vals: vals,
+              big: document.querySelector('#toVal').value,
+              exp: document.querySelector('#toExp').textContent,
+              title: document.querySelector('.ccol-from .ul-sym').textContent,
+              bad: vals.filter(v => v === '' || /NaN|Infinit|undefined|null/.test(v))
+            };
         }""")
-        exp = pg.evaluate("r => { const v = Number(r); const u = window.UC.cat('length'); "
-                          "return window.UC.format(window.UC.convert('length', u.defaults[0], 'mi', v), 'auto'); }", raw)
-        check(f"input {raw} m → mi = {exp}", got == exp, got)
+        ok_rows = info["from"] == c["n"] and info["to"] == c["n"]
+        check(f'{c["ko"]} ({c["id"]}): {c["n"]} units in both columns', ok_rows,
+              (info["from"], info["to"]))
+        check(f'{c["ko"]}: every result is a number', not info["bad"], info["bad"][:3])
+        check(f'{c["ko"]}: exponential form present',
+              bool(info["exp"]) and "E" in info["exp"], info["exp"])
 
-    for w, hh in [(1440, 900), (1280, 800), (768, 1024), (412, 915), (360, 780)]:
-        pg.set_viewport_size({"width": w, "height": hh}); pg.wait_for_timeout(250)
+        # the numbers on screen must equal the engine
+        agree = pg.evaluate("""() => {
+            const st = window.__unitlab.state();
+            const e = st.cats[st.cat];
+            const v = UC.parseNumber(e.raw);
+            const bad = [];
+            document.querySelectorAll('#toList .urow[data-unit]').forEach(row => {
+              const sym = row.dataset.unit;
+              const shown = row.querySelector('.u-val').value;
+              const want = UC.format(UC.convert(st.cat, e.from, sym, v), 'auto');
+              if (sym !== e.from && shown !== want) bad.push(sym + ':' + shown + '≠' + want);
+            });
+            return bad;
+        }""")
+        check(f'{c["ko"]}: on-screen values match the engine', not agree, agree[:3])
+
+        # every left row is clickable and keeps the value
+        pg.click('#fromList .urow:nth-child(2)')
+        pg.wait_for_timeout(40)
+        after = pg.evaluate("""() => ({raw: document.querySelector('#rawIn').value,
+            sym: document.querySelector('.ccol-from .ul-sym').textContent})""")
+        check(f'{c["ko"]}: second unit becomes the from unit, value kept',
+              after["raw"] != "" and after["sym"] != "", after)
+
+        # a two-value entry must produce a complete table
+        pg.evaluate("""() => { const i = document.querySelector('#rawIn');
+            i.value = '1 2'; i.dispatchEvent(new Event('input', {bubbles:true})); }""")
+        pg.wait_for_timeout(60)
+        t = pg.evaluate("""() => ({
+            rows: document.querySelectorAll('#toList table.mtable tbody tr').length,
+            cols: document.querySelectorAll('#toList table.mtable thead th').length,
+            cells: [...document.querySelectorAll('#toList table.mtable td')].map(td => td.textContent),
+            bad: [...document.querySelectorAll('#toList table.mtable td')]
+                 .map(td=>td.textContent).filter(v => v==='' || /NaN|Infinit|undefined/.test(v))
+        })""")
+        check(f'{c["ko"]}: multi-value table complete',
+              t["rows"] == c["n"] and t["cols"] == 3 and not t["bad"], t)
+
+    # widest categories at several widths
+    pg.evaluate("window.__unitlab.setCat('massflow')")
+    pg.wait_for_timeout(100)
+    for w, hgt in [(390, 844), (412, 915), (768, 1024), (1280, 800)]:
+        pg.set_viewport_size({"width": w, "height": hgt})
+        pg.wait_for_timeout(200)
         ov = pg.evaluate("document.documentElement.scrollWidth - window.innerWidth")
-        check(f"no horizontal overflow @{w} (all panels)", ov <= 0, ov)
+        check(f"no horizontal overflow @{w}", ov <= 0, ov)
 
-    # duplicate ids / overlapping panels sanity: grid columns at 1280 == 3
-    pg.set_viewport_size({"width": 1280, "height": 800}); pg.wait_for_timeout(200)
-    cols = pg.evaluate("getComputedStyle(document.getElementById('grid')).gridTemplateColumns.trim().split(/\\s+/).length")
-    check("desktop grid is 3 columns", cols == 3, cols)
-    pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(200)
-    cols = pg.evaluate("getComputedStyle(document.getElementById('grid')).gridTemplateColumns.trim().split(/\\s+/).length")
-    check("mobile grid is 1 column", cols == 1, cols)
+    # every category as a comparison card (renders without errors)
+    cards = pg.evaluate("""() => {
+        const st = window.__unitlab.state();
+        return st.cmp.map(c => c.id);
+    }""")
+    check("comparison cards render", len(cards) >= 3, cards)
 
-    pg.set_viewport_size({"width": 1440, "height": 2400}); pg.wait_for_timeout(300)
-    pg.screenshot(path="shots/all-panels.png")
-    pg.set_viewport_size({"width": 390, "height": 844}); pg.wait_for_timeout(300)
-    pg.screenshot(path="shots/all-panels-mobile.png")
-    ctx.close(); b.close()
+    check("no console errors during the sweep", not cons, cons[:3])
+    check("no page errors during the sweep", not errs, errs[:3])
+    ctx.close()
+    b.close()
+
 srv.shutdown()
-
-print(f"\n=== sweep: {len(fails)} failures ===")
-for n, d in fails: print(" -", n, "|", d)
-sys.exit(1 if fails else 0)
+print(f"\n=== {len(cats)} categories swept, {len(fails)} failures ===")
+if fails:
+    for n, d in fails:
+        print(" -", n, "|", d)
+    sys.exit(1)
+print("ALL PASS")

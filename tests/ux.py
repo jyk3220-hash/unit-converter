@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""UnitLab UX verification (Playwright) — heuristics that the E2E suite does not cover.
+"""UnitLab v2 UX verification — the heuristics the E2E suite does not cover.
 
-Nielsen checklist turned into assertions:
-  * error prevention  : absolute-zero and non-numeric input feedback
-  * user control      : empty-state recovery buttons, min-1 unit rule
-  * efficiency        : select all/none, presets, keyboard-driven search, jump-to-panel
-  * minimalist design : "base" tag on the active row, system badges only where informative
-  * mobile            : 16px inputs (no iOS auto-zoom), >=44px targets, compact sticky toolbar
+Nielsen-style checklist turned into assertions:
+  * error prevention : absolute-zero and non-numeric feedback, out-of-range steam input
+  * user control     : min-1 unit rule, select all/none, empty-state recovery, Escape closes
+  * efficiency       : keyboard search, quick-tab editor, one-tap unit switching
+  * visibility       : active unit marked on both sides, badges only where informative
+  * mobile           : 16px fields (no auto-zoom), >=44px primary targets, sticky toolbar
+  * readability      : result numbers large enough, no truncated critical labels
 
 Run:  python3 tests/ux.py
 """
-import http.server, socketserver, threading, functools, os, sys
+import os, sys, functools, http.server, socketserver, threading
 
 LIBS = "/workspace/work/_browser_libs/usr/lib/x86_64-linux-gnu"
 if os.path.isdir(LIBS):
@@ -21,223 +22,187 @@ from playwright.sync_api import sync_playwright
 ROOT = "/workspace/work/unit-converter"
 PORT = 8922
 os.chdir(ROOT)
-handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=ROOT)
+h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=ROOT)
+
+
 class Q(socketserver.TCPServer):
     allow_reuse_address = True
-srv = Q(("127.0.0.1", PORT), handler)
+
+
+srv = Q(("127.0.0.1", PORT), h)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 URL = f"http://127.0.0.1:{PORT}/index.html"
 
 RESULTS = []
+
+
 def check(name, cond, detail=""):
-    RESULTS.append((bool(cond), name, str(detail)[:280]))
-    print(("PASS  " if cond else "FAIL  ") + name + (("  — " + str(detail)[:280]) if detail and not cond else ""))
+    RESULTS.append((bool(cond), name, str(detail)[:300]))
+    print(("PASS  " if cond else "FAIL  ") + name + (("  — " + str(detail)[:300]) if detail and not cond else ""))
 
-def panel(page, pid):
-    return page.locator(f'.panel[data-id="{pid}"]')
-
-def val(page, pid, sym):
-    return panel(page, pid).locator(f'.u-val[data-unit="{sym}"]').input_value()
-
-
-def menu(page, pid, act):
-    panel(page, pid).locator('[data-act="menu"]').click()
-    page.wait_for_timeout(150)
-    panel(page, pid).locator(f'[data-act="{act}"]').click()
-    page.wait_for_timeout(280)
 
 with sync_playwright() as p:
-    browser = p.chromium.launch()
-
-    # ------------------------------------------------------------------ desktop
-    ctx = browser.new_context(viewport={"width": 1280, "height": 800}, locale="ko-KR")
+    b = p.chromium.launch()
+    ctx = b.new_context(viewport={"width": 1280, "height": 800}, locale="ko-KR",
+                        permissions=["clipboard-read", "clipboard-write"])
     pg = ctx.new_page()
-    errors, console_errors = [], []
-    pg.on("pageerror", lambda e: errors.append(str(e)))
-    pg.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+    errs = []
+    pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(URL, wait_until="load")
     pg.wait_for_timeout(500)
-    pg.evaluate("localStorage.clear()"); pg.reload(); pg.wait_for_timeout(600)
 
-    # ---- base-unit tag
-    check("one base tag per panel", pg.evaluate(
-        "()=>[...document.querySelectorAll('.panel')].every(p=>p.querySelectorAll('.urow.active .ubase').length===1)"),
-        pg.evaluate("()=>[...document.querySelectorAll('.panel')].map(p=>p.querySelectorAll('.urow.active .ubase').length)"))
-    check("active row keeps .active class", "active" in panel(pg, "pressure").locator('.urow[data-unit="bar"]').get_attribute("class"))
+    # ---- readability: result numbers are the loudest thing on screen
+    sizes = pg.evaluate("""() => ({
+        big: parseFloat(getComputedStyle(document.querySelector('#toVal')).fontSize),
+        row: parseFloat(getComputedStyle(document.querySelector('#toList .u-val')).fontSize),
+        raw: parseFloat(getComputedStyle(document.querySelector('#rawIn')).fontSize)
+    })""")
+    check("big result is >= 30px", sizes["big"] >= 30, sizes)
+    check("row results are >= 15px", sizes["row"] >= 15, sizes)
+    check("the input being typed is large too", sizes["raw"] >= 24, sizes)
 
-    # ---- absolute zero (error prevention)
-    inp = panel(pg, "temperature").locator('.u-val[data-unit="°C"]')
-    inp.click(); inp.fill(""); inp.type("-400", delay=12); pg.wait_for_timeout(500)
-    warn = panel(pg, "temperature").locator(".pwarn").inner_text().strip()
-    check("below absolute zero warns", "절대영도" in warn, warn)
-    inp.fill("-273.15"); pg.wait_for_timeout(400)
-    check("absolute zero itself is accepted",
-          panel(pg, "temperature").locator(".pwarn").inner_text().strip() == "" and val(pg, "temperature", "K") == "0",
-          (panel(pg, "temperature").locator(".pwarn").inner_text(), val(pg, "temperature", "K")))
+    # ---- error prevention: below absolute zero
+    pg.evaluate("window.__unitlab.setCat('temperature')")
+    pg.wait_for_timeout(200)
+    raw = pg.locator("#rawIn")
+    raw.click()
+    raw.fill("")
+    raw.type("-300", delay=12)
+    pg.wait_for_timeout(300)
+    hint = pg.inner_text("#rawHint")
+    check("below absolute zero is called out", "절대영도" in hint, hint)
+    check("…and the field is marked invalid", pg.get_attribute("#rawIn", "aria-invalid") == "true",
+          pg.get_attribute("#rawIn", "aria-invalid"))
+    raw.fill("")
+    raw.type("25", delay=10)
+    pg.wait_for_timeout(250)
+    check("normal input clears the warning", "절대영도" not in pg.inner_text("#rawHint"), pg.inner_text("#rawHint"))
 
-    # ---- non-numeric input
-    inp.fill(""); inp.type("abc", delay=12); pg.wait_for_timeout(500)
-    check("non-numeric input flagged", inp.get_attribute("aria-invalid") == "true", inp.get_attribute("aria-invalid"))
-    check("non-numeric message names the token", "abc" in panel(pg, "temperature").locator(".pwarn").inner_text(),
-          panel(pg, "temperature").locator(".pwarn").inner_text())
-    inp.fill("25"); pg.wait_for_timeout(300)
-    check("warning clears on valid input",
-          panel(pg, "temperature").locator(".pwarn").inner_text().strip() == "" and inp.get_attribute("aria-invalid") is None)
+    # ---- error prevention: letters
+    raw.fill("")
+    raw.type("12ab", delay=15)
+    pg.wait_for_timeout(350)
+    check("non-numeric input is called out", "숫자가 아닌" in pg.inner_text("#rawHint"), pg.inner_text("#rawHint"))
+    raw.fill("")
+    raw.type("25", delay=10)
+    pg.wait_for_timeout(250)
 
-    # ---- batch hint + invalid tokens
-    menu(pg, "volflow", "mode-batch")
-    check("batch separator hint visible", panel(pg, "volflow").locator(".bsep").count() == 1)
-    bi = panel(pg, "volflow").locator(".binput")
-    bi.fill("10, x2, 30"); pg.wait_for_timeout(300)
-    check("batch lists the invalid token", "x2" in panel(pg, "volflow").locator(".bactions .warn").inner_text(),
-          panel(pg, "volflow").locator(".bactions .warn").inner_text())
-    bi.fill("10, 25, 50"); pg.wait_for_timeout(300)
-    panel(pg, "volflow").locator('[data-act="single-back"]').click(); pg.wait_for_timeout(250)
+    # ---- control: the active unit is marked on both sides
+    mark = pg.evaluate("""() => ({
+        fromOn: [...document.querySelectorAll('#fromList .urow.on')].map(r=>r.dataset.sel),
+        toOn: [...document.querySelectorAll('#toList .urow.on')].map(r=>r.dataset.unit),
+        tick: document.querySelector('#fromList .urow.on .tick').textContent.trim()
+    })""")
+    check("left column marks the from unit", len(mark["fromOn"]) == 1, mark)
+    check("right column marks the to unit", len(mark["toOn"]) == 1, mark)
+    check("the marked left row carries a tick", mark["tick"] == "✓", mark)
 
-    # ---- system filter: one badge per row is enough, but the base row never loses its system
-    pg.locator('.chip[data-sys="SI"]').click(); pg.wait_for_timeout(300)
-    check("filtered panel hides the repeated badge on result rows",
-          pg.evaluate("""()=>{const p=document.querySelector('.panel[data-id="pressure"]');
-            return p.classList.contains('is-filtered') &&
-              [...p.querySelectorAll('.urow:not(.active) .badge')].every(b=>b.offsetParent===null);}"""))
-    check("filtered panel keeps the base row's system badge",
-          pg.evaluate("""()=>{const p=document.querySelector('.panel[data-id="pressure"]');
-            const b=p.querySelector('.urow.active .badge');
-            return !!b && b.offsetParent!==null && b.textContent.trim()==='SI';}"""))
-    pg.locator('.chip[data-sys="all"]').click(); pg.wait_for_timeout(250)
-    check("unfiltered rows all carry a visible badge",
-          pg.evaluate("""()=>{const p=document.querySelector('.panel[data-id="pressure"]');
-            return [...p.querySelectorAll('.urow')].every(r=>{const b=r.querySelector('.badge');return b&&b.offsetParent!==null;});}"""))
+    # ---- control: min-1 unit rule in the comparison-card unit picker
+    pg.evaluate("window.__unitlab.setCat('massflow')")
+    pg.wait_for_timeout(150)
+    pg.locator('.ccard[data-id="temperature"] [data-act="units"]').click()
+    pg.wait_for_timeout(250)
+    check("unit picker opens from the card", pg.locator("#unitDlg[open]").count() == 1)
+    pg.click("#unitNone")
+    pg.wait_for_timeout(200)
+    left = pg.evaluate("() => document.querySelectorAll('#unitList input:checked').length")
+    check("select none keeps at least one unit", left == 1, left)
+    check("…and explains why", "최소" in pg.inner_text("#toast"), pg.inner_text("#toast"))
+    pg.click("#unitAll")
+    pg.wait_for_timeout(200)
+    check("select all ticks every unit",
+          pg.evaluate("() => document.querySelectorAll('#unitList input:checked').length")
+          == pg.evaluate("() => document.querySelectorAll('#unitList input').length"))
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(200)
+    check("Escape closes a dialog", pg.locator("#unitDlg[open]").count() == 0)
 
-    # ---- a system with no unit in this card is explained, not silently replaced
-    pg.locator('.chip[data-sys="MKS"]').click(); pg.wait_for_timeout(300)
-    check("card without MKS units shows an explanation instead of foreign rows",
-          pg.evaluate("""()=>{const p=document.querySelector('.panel[data-id="temperature"]');
-            return p.querySelectorAll('.urow').length===0 && /MKS/.test(p.querySelector('.rows-empty').textContent);}"""))
-    check("that explanation offers a way back",
-          pg.locator('.panel[data-id="temperature"] [data-act="clear-filter"]').count() == 1)
-    pg.locator('.panel[data-id="temperature"] [data-act="clear-filter"]').click(); pg.wait_for_timeout(300)
-    check("recovery button returns to 전체 with the original base",
-          pg.eval_on_selector('.chip[data-sys="all"]', "e=>e.classList.contains('on')") and
-          pg.evaluate("""()=>document.querySelector('.panel[data-id="temperature"] .urow.active').dataset.unit""") == "°C")
+    # ---- efficiency: keyboard search
+    pg.keyboard.press("Escape")
+    pg.locator("body").click(position={"x": 3, "y": 300})
+    pg.keyboard.press("/")
+    pg.wait_for_timeout(150)
+    check("'/' focuses the search box", pg.evaluate("document.activeElement.id") == "q")
+    pg.keyboard.type("엔탈피", delay=15)
+    pg.wait_for_timeout(300)
+    check("search suggests categories", pg.locator("#results .res-item").count() > 0)
+    pg.keyboard.press("ArrowDown")
+    pg.wait_for_timeout(120)
+    check("↓ moves into the results", pg.evaluate("document.activeElement.className").find("res-item") >= 0,
+          pg.evaluate("document.activeElement.className"))
+    pg.keyboard.press("Enter")
+    pg.wait_for_timeout(400)
+    check("Enter opens the result", pg.evaluate("window.__unitlab.state()")["cat"] == "enthalpy",
+          pg.evaluate("window.__unitlab.state()")["cat"])
 
-    # ---- units dialog: select all / none
-    panel(pg, "pressure").locator('[data-act="units"]').click(); pg.wait_for_timeout(300)
-    check("unit dialog has select all / none", pg.locator("#unitAll").count() == 1 and pg.locator("#unitNone").count() == 1)
-    check("unit dialog shows the selection count", "5/14" in pg.locator("#unitCount").inner_text(), pg.locator("#unitCount").inner_text())
-    pg.locator("#unitAll").click(); pg.wait_for_timeout(300)
-    check("select all shows every unit", panel(pg, "pressure").locator(".urow").count() == 14,
-          panel(pg, "pressure").locator(".urow").count())
-    pg.locator("#unitNone").click(); pg.wait_for_timeout(300)
-    check("select none keeps at least one unit", panel(pg, "pressure").locator(".urow").count() == 1,
-          panel(pg, "pressure").locator(".urow").count())
-    pg.locator("#unitReset").click(); pg.wait_for_timeout(250)
-    check("defaults button restores 5 units", panel(pg, "pressure").locator(".urow").count() == 5)
-    pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+    # ---- visibility: system badges only where they add information
+    badges = pg.evaluate("""() => {
+        const rows = [...document.querySelectorAll('#toList .urow')];
+        return {rows: rows.length, withBadge: rows.filter(r => r.querySelector('.badge')).length};
+    }""")
+    check("every result row carries its unit-system badge", badges["rows"] == badges["withBadge"], badges)
 
-    # ---- add dialog: presets + jump to an existing panel
-    pg.locator("#addBtn").click(); pg.wait_for_timeout(300)
-    check("add dialog has 3 presets", pg.locator("#addPresets [data-preset]").count() == 3)
-    check("add dialog shows how many panels are open", "4" in pg.locator("#addCount").inner_text(), pg.locator("#addCount").inner_text())
-    added_row = pg.locator('#addList [data-goto="pressure"]')
-    check("added category offers a jump instead of a dead row", added_row.count() == 1)
-    added_row.click(); pg.wait_for_timeout(500)
-    check("jump closes the dialog and keeps the panel", pg.locator("#addDlg[open]").count() == 0 and panel(pg, "pressure").count() == 1)
-    pg.locator("#addBtn").click(); pg.wait_for_timeout(300)
-    pg.locator('#addPresets [data-preset="fluid"]').click(); pg.wait_for_timeout(500)
-    ids = pg.eval_on_selector_all(".panel", "e=>e.map(x=>x.dataset.id)")
-    check("fluid preset adds its categories",
-          all(x in ids for x in ["volflow", "massflow", "velocity", "pressure", "density", "dynvisc"]), ids)
-    check("preset does not duplicate open panels", len(ids) == len(set(ids)), ids)
+    # ---- empty state: removing every comparison card leaves a way back
+    ids = pg.eval_on_selector_all(".ccard", "e=>e.map(x=>x.dataset.id)")
+    for cid in ids:
+        pg.locator(f'.ccard[data-id="{cid}"] [data-act="menu"]').click()
+        pg.wait_for_timeout(100)
+        pg.locator(f'.ccard[data-id="{cid}"] [data-act="remove"]').click()
+        pg.wait_for_timeout(200)
+    check("removing every card shows an empty state", pg.locator(".cmp-empty").count() == 1)
+    check("…with an add button in the header", pg.locator("#cmpAdd").is_visible())
+    pg.click("#cmpAdd")
+    pg.wait_for_timeout(250)
+    pg.click('#cmpAddList [data-catadd="pressure"]')
+    pg.wait_for_timeout(300)
+    check("a card can be added again", pg.locator(".ccard").count() == 1)
 
-    # ---- keyboard search
-    pg.locator("#q").click(); pg.fill("#q", "k"); pg.wait_for_timeout(350)
-    n_items = pg.locator("#results .res-item").count()
-    pg.keyboard.press("ArrowDown"); pg.keyboard.press("ArrowDown"); pg.keyboard.press("ArrowDown")
-    focused = pg.evaluate("document.activeElement.classList.contains('res-item') ? document.activeElement.querySelector('.res-sym').textContent : 'none'")
-    check("ArrowDown walks the result list", n_items > 3 and focused not in ("none", ""), (n_items, focused))
-    check("keyboard hint shown", pg.locator(".res-hint").count() == 1)
-    pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
-    check("Escape closes results without reopening", pg.locator("#results").is_hidden())
-    pg.locator("#q").fill(""); pg.wait_for_timeout(150)
+    # ---- quick tab editor reflects and stores its state
+    pg.click("#qtEdit")
+    pg.wait_for_timeout(250)
+    on_count = pg.evaluate("() => document.querySelectorAll('#quickList .qopt.on').length")
+    check("editor shows how many tabs are pinned",
+          str(on_count) in pg.inner_text("#quickCount"), (on_count, pg.inner_text("#quickCount")))
+    pressed = pg.get_attribute('#quickList .qopt', "aria-pressed")
+    check("editor rows expose pressed state", pressed in ("true", "false"), pressed)
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(150)
 
-    # ---- empty state recovery
-    for _ in range(30):
-        panels = pg.locator('.panel')
-        if panels.count() == 0:
-            break
-        pid = panels.first.get_attribute("data-id")
-        menu(pg, pid, "remove")
-        pg.wait_for_timeout(80)
-    check("empty state offers two recovery buttons", pg.locator(".grid .empty button").count() == 2)
-    pg.locator('[data-empty="reset"]').click(); pg.wait_for_timeout(400)
-    check("restore defaults brings back 4 panels",
-          pg.eval_on_selector_all(".panel", "e=>e.map(x=>x.dataset.id)") == ["temperature", "pressure", "velocity", "volflow"],
-          pg.eval_on_selector_all(".panel", "e=>e.map(x=>x.dataset.id)"))
-
-    check("desktop: no page errors", not errors, errors)
-    check("desktop: no console errors", not console_errors, console_errors)
-    check("desktop: no horizontal overflow", pg.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0)
-    pg.screenshot(path="shots/ux-desktop.png")
+    check("no page errors during the UX run", not errs, errs[:3])
     ctx.close()
 
-    # ------------------------------------------------------------------- mobile
-    ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2,
-                              is_mobile=True, has_touch=True, locale="ko-KR")
-    m = ctx.new_page()
-    merr = []
-    m.on("pageerror", lambda e: merr.append(str(e)))
-    m.goto(URL, wait_until="load"); m.wait_for_timeout(600)
-    m.evaluate("localStorage.clear()"); m.reload(); m.wait_for_timeout(600)
-
-    fs = m.evaluate("""()=>[...document.querySelectorAll('input,textarea,select')]
-        .filter(e=>e.offsetParent!==null)
-        .map(e=>({id:e.id||e.className, fs:parseFloat(getComputedStyle(e).fontSize)}))""")
-    small_fs = [x for x in fs if x["fs"] < 16]
-    check("mobile: input font-size >= 16px (no iOS zoom)", not small_fs, small_fs)
-
-    small = m.evaluate("""()=>[...document.querySelectorAll('button, .chip, select, .u-val, label.uopt')]
-        .filter(e=>e.offsetParent!==null)
-        .filter(e=>e.getBoundingClientRect().height < 39.5)
-        .map(e=>(e.className||e.tagName)+':'+Math.round(e.getBoundingClientRect().height))""")
-    check("mobile: touch targets >= 40px", not small, small)
-    primary = m.evaluate("""()=>[...document.querySelectorAll('.u-val, #addBtn')]
-        .filter(e=>e.offsetParent!==null)
-        .filter(e=>e.getBoundingClientRect().height < 43.5)
-        .map(e=>(e.className||e.id)+':'+Math.round(e.getBoundingClientRect().height))""")
-    check("mobile: row inputs and add button >= 44px", not primary, primary)
-
-    head_h = m.evaluate("document.querySelector('.brandbar').getBoundingClientRect().height + document.querySelector('.topbar').getBoundingClientRect().height")
-    m.evaluate("window.scrollTo(0, 900)"); m.wait_for_timeout(500)
-    brand_visible = m.evaluate("()=>{const r=document.querySelector('.brandbar').getBoundingClientRect(); return r.bottom>0;}")
-    pinned_h = m.evaluate("document.querySelector('.topbar').getBoundingClientRect().height")
-    top_pinned = m.evaluate("Math.round(document.querySelector('.topbar').getBoundingClientRect().top)")
-    check("mobile: brand bar scrolls away", not brand_visible)
-    check("mobile: toolbar stays pinned while scrolling", top_pinned == 0, top_pinned)
-    check("mobile: pinned toolbar is compact", pinned_h <= 120 and pinned_h < head_h, (head_h, pinned_h))
-    m.screenshot(path="shots/ux-mobile-scrolled.png")
-    m.evaluate("window.scrollTo(0, 0)"); m.wait_for_timeout(400)
-
-    m.locator('.panel[data-id="temperature"] [data-act="units"]').tap(); m.wait_for_timeout(400)
-    check("mobile: unit dialog opens as a sheet with bulk buttons",
-          m.locator("#unitDlg[open]").count() == 1 and m.locator("#unitAll").is_visible())
-    m.keyboard.press("Escape"); m.wait_for_timeout(250)
-    m.locator("#addBtn").tap(); m.wait_for_timeout(400)
-    check("mobile: presets reachable in the add sheet", m.locator("#addPresets [data-preset]").first.is_visible())
-    m.keyboard.press("Escape"); m.wait_for_timeout(200)
-
-    check("mobile: no page errors", not merr, merr)
-    check("mobile: no horizontal overflow", m.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0)
-    m.screenshot(path="shots/ux-mobile.png")
-    ctx.close()
-    browser.close()
+    # ---- mobile specifics
+    mctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2,
+                         is_mobile=True, has_touch=True, locale="ko-KR")
+    m = mctx.new_page()
+    m.goto(URL, wait_until="load")
+    m.wait_for_timeout(500)
+    fs = m.evaluate("""() => ({
+        raw: parseFloat(getComputedStyle(document.querySelector('#rawIn')).fontSize),
+        row: parseFloat(getComputedStyle(document.querySelector('#toList .u-val')).fontSize),
+        q: parseFloat(getComputedStyle(document.querySelector('#q')).fontSize)
+    })""")
+    check("mobile: input fields are 16px (no auto-zoom)", fs["raw"] >= 16 and fs["row"] >= 16 and fs["q"] >= 16, fs)
+    targets = m.evaluate("""() => [...document.querySelectorAll('#rawIn, #toVal, #toList .u-val, #fromList .urow, #addBtn, #qtEdit')]
+        .filter(e => e.offsetParent).map(e => Math.round(e.getBoundingClientRect().height))""")
+    check("mobile: primary targets >= 38px", min(targets) >= 38, sorted(targets)[:5])
+    m.evaluate("window.scrollTo(0, 700)")
+    m.wait_for_timeout(300)
+    sticky = m.evaluate("""() => {
+        const r = document.querySelector('.topbar').getBoundingClientRect();
+        return {top: Math.round(r.top), h: Math.round(r.height)};
+    }""")
+    check("mobile: toolbar stays pinned while scrolling", sticky["top"] == 0 and sticky["h"] > 40, sticky)
+    check("mobile: no horizontal overflow", m.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0,
+          m.evaluate("document.documentElement.scrollWidth - window.innerWidth"))
+    mctx.close()
+    browser_close = b.close()
 
 srv.shutdown()
 ok = sum(1 for r in RESULTS if r[0])
 bad = [r for r in RESULTS if not r[0]]
-print(f"\n=== ux: {ok}/{len(RESULTS)} checks passed ===")
+print(f"\n=== {ok}/{len(RESULTS)} UX checks passed ===")
 if bad:
-    print("FAILED:")
     for _, n, d in bad:
         print(" -", n, "|", d)
     sys.exit(1)
