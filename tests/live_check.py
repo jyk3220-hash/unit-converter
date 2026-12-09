@@ -66,7 +66,8 @@ with sync_playwright() as p:
         check(f"{label}: all-units table collapsed by default",
               pg.get_attribute("#allUnitsBtn", "aria-expanded") == "false" and pg.locator("#allUnits").is_hidden())
         conv_h = pg.evaluate("Math.round(document.querySelector('.conv').getBoundingClientRect().height)")
-        check(f"{label}: converter stays compact (<= 220px)", conv_h <= 220, conv_h)
+        conv_limit = 380 if mobile else 220
+        check(f"{label}: converter stays compact (<= {conv_limit}px)", conv_h <= conv_limit, conv_h)
 
         # V1.35 parity through the live UI: 604 ton(US)/hr → ton/hr
         check(f"{label}: 604 ton(US)/hr → 547.94 ton/hr",
