@@ -81,7 +81,7 @@ MKS, 그렇지 않으면 정의 단위의 계열을 따릅니다.
 
 ```bash
 python3 tests/e2e.py          # 117 checks (desktop 1280×800 + mobile 390×844)
-python3 tests/sweep.py        # 60개 도량형 전수 스윕 (241 checks)
+python3 tests/sweep.py        # 60개 도량형 전수 스윕 (368 checks)
 python3 tests/ux.py           # 휴리스틱 UX 검증 30 checks
 python3 tests/live_check.py   # 배포된 Pages 주소 대상 검증
 python3 tests/live_shots.py   # 라이브 스크린샷 → /workspace/downloads
