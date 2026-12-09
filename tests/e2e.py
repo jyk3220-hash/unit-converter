@@ -349,6 +349,30 @@ with sync_playwright() as p:
           pg.evaluate("window.__unitlab.state()")["cats"].get("pressure"))
     check("search box is cleared after the jump", pg.input_value("#q") == "")
 
+    # ---- volumetric flow is named 부피유량, not the bare 유량 (질량유량·몰유량과 구분)
+    check("quick tab reads 부피유량",
+          pg.locator('#qtabs [data-quick="volflow"]').inner_text().strip() == "부피유량",
+          pg.locator('#qtabs [data-quick="volflow"]').inner_text())
+    check("category panel reads 부피유량",
+          pg.locator('#catPane [data-pick="volflow"]').inner_text().strip() == "부피유량",
+          pg.locator('#catPane [data-pick="volflow"]').inner_text())
+    check("volflow comparison card reads 부피유량",
+          "부피유량" in pg.inner_text('.ccard[data-id="volflow"] .ccard-h'),
+          pg.inner_text('.ccard[data-id="volflow"] .ccard-h'))
+    pick_cat(pg, "volflow")
+    check("converter switches to 부피유량", pg.evaluate("window.__unitlab.state()")["cat"] == "volflow")
+    for q in ("유량", "flow rate", "volumetric flow"):
+        pg.fill("#q", q)
+        pg.wait_for_timeout(320)
+        check(f'search "{q}" still offers 부피유량',
+              pg.locator('#results [data-open-cat="volflow"]').count() == 1,
+              pg.locator("#results").inner_text()[:180])
+        pg.fill("#q", "")
+        pg.wait_for_timeout(150)
+    pick_cat(pg, "pressure")          # leave the state the later checks expect
+    pg.wait_for_timeout(200)
+
+
     # ---- quick tab customisation
     default_tabs = pg.eval_on_selector_all("#qtabs [data-quick]", "e=>e.map(x=>x.dataset.quick)")
     check("default quick tabs", default_tabs == ["length", "area", "volflow", "pressure", "temperature", "enthalpy", "force"],
@@ -558,7 +582,7 @@ with sync_playwright() as p:
     cachev = pg.evaluate("""async () => {
         const keys = await caches.keys(); return keys;
     }""")
-    check("cache version bumped to v2.1.0", any("v2.1.0" in k for k in cachev), cachev)
+    check("cache version bumped to v2.1.1", any("v2.1.1" in k for k in cachev), cachev)
 
     pg.wait_for_timeout(800)
     ctx.set_offline(True)

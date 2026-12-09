@@ -205,7 +205,7 @@
       ]
     },
     {
-      id: 'volflow', g: 'b', ko: '유량', en: 'Volumetric Flow', al: ['flow', '유량', '체적유량', 'volume flow'],
+      id: 'volflow', g: 'b', ko: '부피유량', en: 'Volumetric Flow', al: ['flow', 'flow rate', '유량', '체적유량', '부피유량', 'volume flow', 'volumetric flow'],
       defaults: ['m³/h', 'L/min', 'ft³/min', 'gal/min (US)'],
       units: [
         U('m³/s', '세제곱미터 매 초', 'cubic meter per second', 'SI', 1),

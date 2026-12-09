@@ -111,7 +111,7 @@
       ['빠른 탭', '위쪽 빠른 탭은 <b>빠른 탭 편집</b>에서 원하는 도량형만 골라 바꿀 수 있고, 그 선택은 이 기기에 저장됩니다. 도량형 선택 패널의 점은 지금 빠른 탭에 있는 도량형입니다.'],
       ['도량형', '기본·전기·빛, 물리·기계, 화공, 방사선까지 60개 도량형 440개 단위를 담았습니다. 왼쪽 패널이나 <b>도량형 전체</b>에서 고릅니다.'],
       ['단위계 배지', '<b>SI</b> 국제단위계 · <b>MKS</b> kgf·cal·L·bar 같은 실무 미터법 · <b>CGS</b> cm·g·s 계열 · <b>FPS</b> 피트·파운드·초 · <b>Common</b> 계열 공통. 위쪽 필터로 한 계열만 볼 수 있습니다.'],
-      ['비교 카드', '온도·압력·유량처럼 함께 봐야 하는 도량형을 <b>비교 카드</b>로 아래에 띄워 두고, 카드의 기준 단위·값을 각자 바꾸며 끌어서 순서를 바꿉니다.'],
+      ['비교 카드', '온도·압력·부피유량처럼 함께 봐야 하는 도량형을 <b>비교 카드</b>로 아래에 띄워 두고, 카드의 기준 단위·값을 각자 바꾸며 끌어서 순서를 바꿉니다.'],
       ['포화 T↔P', '물·수증기의 포화온도와 포화압력을 IAPWS-IF97로 상호 계산합니다(임계점 647.096 K / 22.064 MPa까지).'],
       ['검색', '<kbd>/</kbd> 키로 검색창에 이동합니다. ↑↓로 결과를 고르고 Enter로 엽니다.'],
       ['저장·정확도', '설정과 입력값은 이 기기에만 저장되고 오프라인에서도 동작합니다. 모든 계수는 NIST SP 811 / BIPM 정의값에서 계산합니다.']
@@ -124,7 +124,7 @@
       ['Quick tabs', 'The quick tab bar is yours: <b>Edit quick tabs</b> adds or removes categories and the choice is stored on this device. A dot in the category panel marks the ones already there.'],
       ['Categories', '60 categories and 440 units covering basic, electric & light, physics & mechanical, chemical engineering and radiation. Pick from the left panel or <b>All categories</b>.'],
       ['System badges', '<b>SI</b> international · <b>MKS</b> metric engineering (kgf, cal, L, bar) · <b>CGS</b> cm·g·s · <b>FPS</b> foot·pound·second · <b>Common</b> no single family. Filter above to show one system.'],
-      ['Comparison cards', 'Keep related categories (temperature, pressure, flow) visible in <b>comparison cards</b> below — each card has its own base unit and value, and you can drag to reorder them.'],
+      ['Comparison cards', 'Keep related categories (temperature, pressure, volumetric flow) visible in <b>comparison cards</b> below — each card has its own base unit and value, and you can drag to reorder them.'],
       ['Saturation T↔P', 'Saturated water/steam temperature and pressure from IAPWS-IF97 (up to the critical point 647.096 K / 22.064 MPa).'],
       ['Search', 'Press <kbd>/</kbd> to jump to search, use ↑↓ to pick a result and Enter to open it.'],
       ['Storage & accuracy', 'Settings and inputs stay on this device and the app works offline. Every factor is derived from NIST SP 811 / BIPM defined constants.']

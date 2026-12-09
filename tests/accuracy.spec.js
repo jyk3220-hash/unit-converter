@@ -404,7 +404,7 @@
     });
 
     /* names from the V1.35 screenshot, in Korean, exactly once each */
-    var wantKo = ['길이', '면적', '체적', '질량', '시간', '속도', '각', '유량', '압력', '진공압력', '온도', '온도차',
+    var wantKo = ['길이', '면적', '체적', '질량', '시간', '속도', '각', '부피유량', '압력', '진공압력', '온도', '온도차',
       '에너지', '동력', '전류', '전압', '자기장', '정전용량', '전하량', '자속', '각속도', '인덕턴스', '조도', '휘도',
       '힘', '비체적', '밀도', '비열', '가속도', '표면장력', '비중', '토크',
       '질량유량', '엔탈피', '엔트로피', '확산계수', '점성계수', '동점성계수', '열전도율', '투과율', '열유속',
@@ -413,6 +413,15 @@
     wantKo.forEach(function (ko) {
       var hits = UC.cats.filter(function (c) { return c.ko === ko; });
       eq(hits.length, 1, 'V1.35 도량형 "' + ko + '" appears exactly once');
+    });
+
+    /* the volumetric-flow category says which flow it is (질량유량·몰유량과 구분) */
+    eq(UC.cat('volflow').ko, '부피유량', 'volflow is named 부피유량, not plain 유량');
+    eq(UC.cat('volflow').en, 'Volumetric Flow', 'volflow English name says volumetric');
+    ok(UC.cats.every(function (c) { return c.ko !== '유량'; }), 'no category is left with the bare name 유량');
+    ['유량', '체적유량', '부피유량', 'flow', 'flow rate', 'volumetric flow'].forEach(function (q) {
+      var hit = UC.search(q).cats.some(function (c) { return c.id === 'volflow'; });
+      ok(hit, 'search "' + q + '" still finds the volume-flow category');
     });
 
     /* ---------- 2. every unit's factor ---------- */

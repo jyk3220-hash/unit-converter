@@ -4,7 +4,7 @@
 Checks the deployed site — not the local files — for console/page errors, the
 compact converter with base/result dropdowns, the collapsed all-units table,
 the V1.35 parity numbers, quick tabs, the saturation tool, overflow at two
-widths, the manifest, the service worker and the v2.1.0 cache.
+widths, the manifest, the service worker and the v2.1.1 cache.
 
 Run after Pages has rebuilt:  python3 tests/live_check.py
 """
@@ -53,7 +53,7 @@ with sync_playwright() as p:
         check(f"{label}: 60 categories / 440 units",
               pg.evaluate("window.__unitlab.cats") == 60 and pg.evaluate("window.__unitlab.units") == 440,
               (pg.evaluate("window.__unitlab.cats"), pg.evaluate("window.__unitlab.units")))
-        check(f"{label}: version badge v2.1", pg.inner_text(".ver").strip() == "v2.1", pg.inner_text(".ver"))
+        check(f"{label}: version badge v2.1.1", pg.inner_text(".ver").strip() == "v2.1.1", pg.inner_text(".ver"))
         check(f"{label}: 7 quick tabs on a first visit",
               pg.locator("#qtabs [data-quick]").count() == 7, pg.locator("#qtabs [data-quick]").count())
         check(f"{label}: comparison cards present", pg.locator(".ccard").count() == 3,
@@ -117,7 +117,7 @@ with sync_playwright() as p:
             const r = await navigator.serviceWorker.getRegistration(); return r ? 'registered' : 'none'; }""")
         check(f"{label}: service worker", sw == "registered", sw)
         cache = pg.evaluate("async () => await caches.keys()")
-        check(f"{label}: v2.1 cache installed", any("v2.1.0" in k for k in cache), cache)
+        check(f"{label}: v2.1.1 cache installed", any("v2.1.1" in k for k in cache), cache)
 
         pg.screenshot(path=f"/workspace/work/unit-converter/shots/live-{'mobile' if mobile else 'desktop'}.png")
         ctx.close()
