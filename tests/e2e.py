@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""UnitLab v2 end-to-end verification (Playwright, desktop 1280x800 + mobile 390x844).
+"""UnitLab v2.1 end-to-end verification (Playwright, desktop 1280x800 + mobile 390x844).
 
-Covers: load/console, three-column layout, V1.35 parity numbers (604 ton(US)/hr),
-two-column from/to conversion, exponential notation, base-unit switch on both sides,
-swap, reverse calculation from the big value and from any result row, multi-number
-table + TSV/CSV, category switching (quick tabs, panel, search), quick-tab
-customisation (add/remove/reset + persistence across reload), system filter,
-precision, comparison cards (add/remove/reorder/drag), saturation T<->P tool,
-language, theme, localStorage persistence, PWA + offline, horizontal overflow at
-360/390/412/768/1280, mobile touch targets and screenshots.
+Covers: load/console, compact converter with base/result unit dropdowns, the
+collapsed-by-default all-units table, V1.35 parity numbers (604 ton(US)/hr),
+exponential notation, unit switching from the dropdowns and from the table,
+keyboard operation of the picker, swap, reverse calculation from the big value
+and from any table row, multi-number table + TSV/CSV, category switching (quick
+tabs, panel, search), quick-tab customisation (add/remove/reset + persistence),
+system filter, precision, comparison cards (base dropdown, value, expand,
+add/remove/reorder/drag), that the comparison cards are visible in the first
+1280x800 screen, saturation T<->P tool, language, theme, localStorage,
+PWA + offline, horizontal overflow at 360/390/412/768/1280, mobile touch targets
+and screenshots.
 
 Run:  python3 tests/e2e.py
 """
@@ -52,17 +55,39 @@ def approx(a, b, tol=1e-6):
     return abs(a - b) <= tol * max(1.0, abs(b))
 
 
-def num(s):
-    return float(str(s).replace("−", "-").replace(" ", "").replace(",", ""))
-
-
-def tab(page, name):
-    return page.locator(f'#qtabs [data-quick]')
-
-
 def pick_cat(page, cat):
     page.click(f'#catPane [data-pick="{cat}"]')
     page.wait_for_timeout(220)
+
+
+def pick_unit(page, which, sym):
+    """Open the base/result unit dropdown and choose a unit."""
+    page.click(f"#{which}Pick")
+    page.wait_for_timeout(180)
+    page.click(f'#uPop [data-pick-sym="{sym}"]')
+    page.wait_for_timeout(220)
+
+
+def open_table(page):
+    if page.get_attribute("#allUnitsBtn", "aria-expanded") != "true":
+        page.click("#allUnitsBtn")
+        page.wait_for_timeout(240)
+
+
+def close_table(page):
+    if page.get_attribute("#allUnitsBtn", "aria-expanded") == "true":
+        page.click("#allUnitsBtn")
+        page.wait_for_timeout(200)
+
+
+def table_values(page):
+    return page.evaluate("""() => {
+        const out = {};
+        document.querySelectorAll('#toList .urow[data-unit]').forEach(r => {
+          out[r.dataset.unit] = r.querySelector('.u-val').value;
+        });
+        return out;
+    }""")
 
 
 def raw(page, text):
@@ -93,31 +118,90 @@ with sync_playwright() as p:
           pg.evaluate("window.__unitlab.cats") == 60 and pg.evaluate("window.__unitlab.units") == 440,
           (pg.evaluate("window.__unitlab.cats"), pg.evaluate("window.__unitlab.units")))
 
-    # ---- three columns on one screen: [도량형 선택] | [변환 전] | [변환 후]
+    # ---- layout: category panel | compact converter, comparison cards under it
     boxes = pg.evaluate("""() => {
         const r = s => { const e = document.querySelector(s); const b = e.getBoundingClientRect();
-                         return {l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width), h: Math.round(b.height)}; };
-        return {pane: r('.catpane'), from: r('.ccol-from'), to: r('.ccol-to'), vw: window.innerWidth};
+                         return {l: Math.round(b.left), r: Math.round(b.right), w: Math.round(b.width),
+                                 t: Math.round(b.top), b: Math.round(b.bottom), h: Math.round(b.height)}; };
+        return {pane: r('.catpane'), conv: r('.conv'), cmp: r('.cmp'), card: r('.ccard'), vw: window.innerWidth, vh: innerHeight};
     }""")
-    check("three columns side by side (panel | from | to)",
-          boxes["pane"]["r"] <= boxes["from"]["l"] and boxes["from"]["r"] <= boxes["to"]["l"],
-          boxes)
-    check("참: sidebar is a real column (>=180px)", boxes["pane"]["w"] >= 180, boxes["pane"])
-    check("both converter columns visible above the fold",
-          boxes["from"]["h"] > 300 and boxes["to"]["h"] > 300, boxes)
+    check("panel and converter side by side", boxes["pane"]["r"] <= boxes["conv"]["l"], boxes)
+    check("sidebar is a real column (>=180px)", boxes["pane"]["w"] >= 180, boxes["pane"])
+    check("converter is compact: <= 200px tall", boxes["conv"]["h"] <= 200, boxes["conv"])
+    check("converter fits above the fold", boxes["conv"]["b"] < boxes["vh"], boxes)
+    check("comparison cards are visible in the first 1280x800 screen",
+          boxes["cmp"]["t"] < boxes["vh"] - 120 and boxes["card"]["b"] <= boxes["vh"] + 1, boxes)
 
-    # ---- V1.35 parity: 604 ton(US)/hr  →  ton/hr (metric), read from the photo
+    # ---- default state: dropdowns + a collapsed all-units table
     st = pg.evaluate("window.__unitlab.state()")
     check("default category is mass flow with the photo's 604 ton(US)/hr",
           st["cat"] == "massflow" and st["cats"]["massflow"]["from"] == "ton(US)/h"
           and st["cats"]["massflow"]["to"] == "t/h" and st["cats"]["massflow"]["raw"] == "604", st["cats"])
-    vals = pg.evaluate("""() => {
-        const out = {};
-        document.querySelectorAll('#toList .urow[data-unit]').forEach(r => {
-          out[r.dataset.unit] = r.querySelector('.u-val').value;
-        });
-        return out;
-    }""")
+    check("base unit dropdown shows symbol + badge + name",
+          pg.inner_text("#fromSym") == "ton(US)/h" and pg.inner_text("#fromBadge").strip() == "FPS"
+          and "숏톤" in pg.inner_text("#fromName"),
+          (pg.inner_text("#fromSym"), pg.inner_text("#fromBadge"), pg.inner_text("#fromName")))
+    check("result unit dropdown shows symbol + badge + name",
+          pg.inner_text("#toSym") == "t/h" and pg.inner_text("#toBadge").strip() == "MKS",
+          (pg.inner_text("#toSym"), pg.inner_text("#toBadge")))
+    check("all-units table is collapsed by default",
+          pg.get_attribute("#allUnitsBtn", "aria-expanded") == "false" and pg.locator("#allUnits").is_hidden())
+    check("…and renders no unit list while collapsed", pg.locator("#toList .urow").count() == 0,
+          pg.locator("#toList .urow").count())
+
+    # ---- big value + exponential notation (5.4794E+002 as in the photo)
+    check("big value is the selected result unit",
+          approx(pg.input_value("#toVal"), 547.93958, 1e-8), pg.input_value("#toVal"))
+    check("exponential notation next to the value", pg.inner_text("#toExp") == "5.4794E+002", pg.inner_text("#toExp"))
+
+    # ---- dropdown opens with symbol, badge and both names, search + keyboard
+    pg.click("#fromPick")
+    pg.wait_for_timeout(200)
+    check("dropdown opens a listbox", pg.locator("#uPop").is_visible() and pg.locator("#uPop [role=option]").count() == 10,
+          pg.locator("#uPop [role=option]").count())
+    opts = pg.eval_on_selector_all("#uPop .upop-o", """e=>e.map(o=>({
+        sym:o.querySelector('.upop-sym').textContent,
+        badge:(o.querySelector('.badge')||{}).textContent,
+        name:o.querySelector('.upop-name').textContent,
+        on:o.getAttribute('aria-selected')}))""")
+    check("every option carries symbol, system badge and name",
+          all(o["sym"] and o["badge"] and o["name"] for o in opts), opts[:3])
+    check("the current unit is marked in the dropdown",
+          [o["sym"] for o in opts if o["on"] == "true"] == ["ton(US)/h"], opts)
+    check("long unit lists get a search field", pg.locator("#upopQ").is_visible())
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(150)
+    check("Escape closes the dropdown", pg.locator("#uPop").is_hidden())
+    check("…and returns focus to the trigger", pg.evaluate("document.activeElement.id") == "fromPick",
+          pg.evaluate("document.activeElement.id"))
+
+    # keyboard: Enter opens, arrows move, Enter selects
+    pg.focus("#fromPick")
+    pg.keyboard.press("Enter")
+    pg.wait_for_timeout(200)
+    pg.keyboard.press("ArrowDown")
+    pg.keyboard.press("ArrowDown")
+    pg.keyboard.press("Enter")
+    pg.wait_for_timeout(250)
+    check("keyboard selects a unit from the dropdown", pg.inner_text("#fromSym") == "kg/min",
+          pg.inner_text("#fromSym"))
+    check("…closing the dropdown after a keyboard pick", pg.locator("#uPop").is_hidden())
+    pick_unit(pg, "from", "ton(US)/h")
+    check("dropdown pick restores the base unit", pg.inner_text("#fromSym") == "ton(US)/h", pg.inner_text("#fromSym"))
+
+    # ---- the all-units table: open, values, V1.35 parity
+    open_table(pg)
+    check("table toggle expands the all-units table",
+          pg.get_attribute("#allUnitsBtn", "aria-expanded") == "true" and pg.locator("#allUnits").is_visible())
+    check("table lists every unit of the category", pg.locator("#toList .urow[data-unit]").count() == 10,
+          pg.locator("#toList .urow[data-unit]").count())
+    check("table marks the result unit", pg.locator("#toList .urow.on").get_attribute("data-unit") == "t/h",
+          pg.locator("#toList .urow.on").get_attribute("data-unit"))
+    check("table marks the base unit", pg.locator("#toList .urow.isbase").get_attribute("data-unit") == "ton(US)/h",
+          pg.locator("#toList .urow.isbase").get_attribute("data-unit"))
+    check("table row values are editable", pg.locator("#toList .u-val[data-edit=\"t/h\"]").count() == 1)
+
+    vals = table_values(pg)
     check("V1.35: ton(US)/hr → kg/sec 152.2055", approx(vals.get("kg/s"), 152.20544, 1e-7), vals.get("kg/s"))
     check("V1.35: → kg/min 9132.326", approx(vals.get("kg/min"), 9132.3264, 1e-7), vals.get("kg/min"))
     check("V1.35: → kg/hr 547940", approx(vals.get("kg/h"), 547939.58, 1e-8), vals.get("kg/h"))
@@ -126,42 +210,22 @@ with sync_playwright() as p:
     check("V1.35: → lbm/sec 335.5556", approx(vals.get("lbm/s"), 335.55556, 1e-7), vals.get("lbm/s"))
     check("V1.35: → lbm/min 20133.33", approx(vals.get("lbm/min"), 20133.3333, 1e-7), vals.get("lbm/min"))
     check("V1.35: → lbm/hr 1208000", approx(vals.get("lbm/h"), 1208000, 1e-9), vals.get("lbm/h"))
-    check("V1.35: the from value itself is shown in the result list",
-          vals.get("ton(US)/h") == "604", vals.get("ton(US)/h"))
+    check("V1.35: the from value itself is shown in the table", vals.get("ton(US)/h") == "604", vals.get("ton(US)/h"))
 
-    # ---- big value + exponential notation (5.4794E+002 as in the photo)
-    check("big value is the selected to-unit result",
-          approx(pg.input_value("#toVal"), 547.93958, 1e-8), pg.input_value("#toVal"))
-    check("exponential notation next to the value", pg.inner_text("#toExp") == "5.4794E+002", pg.inner_text("#toExp"))
-
-    # ---- left list = units only, right list = units + all results
-    left = pg.evaluate("""() => [...document.querySelectorAll('#fromList .urow')].map(r => ({
-        u: r.dataset.sel, hasValue: !!r.querySelector('input'), on: r.classList.contains('on')}))""")
-    check("left list lists all 10 units", len(left) == 10, len(left))
-    check("left list carries no numbers (units only, like V1.35)", not any(x["hasValue"] for x in left), left)
-    check("left list marks the from unit", [x["u"] for x in left if x["on"]] == ["ton(US)/h"], left)
-    check("right list shows a value row per unit",
-          pg.locator("#toList .urow[data-unit]").count() == 10, pg.locator("#toList .urow[data-unit]").count())
-    check("right list marks the to unit",
-          pg.locator("#toList .urow.on").get_attribute("data-unit") == "t/h",
-          pg.locator("#toList .urow.on").get_attribute("data-unit"))
-
-    # ---- click a left unit: the from unit changes, the typed number stays
-    pg.click('#fromList [data-sel="kg/s"]')
+    # ---- switch units from the table: symbol → result unit, 기준 → base unit
+    pg.click('#toList [data-sel="kg/h"]')
     pg.wait_for_timeout(200)
-    check("left list click switches the from unit", pg.inner_text("#fromSym") == "kg/s", pg.inner_text("#fromSym"))
-    check("…the typed number is kept (604)", pg.input_value("#rawIn") == "604", pg.input_value("#rawIn"))
-    check("…and every result is recomputed (604 kg/s = 2174.4 t/h)",
-          approx(pg.locator('#toList .u-val[data-edit="t/h"]').input_value(), 2174.4, 1e-9),
-          pg.locator('#toList .u-val[data-edit="t/h"]').input_value())
-
-    # ---- click a right unit: the highlighted result switches
-    pg.click('#toList .usel[data-sel="kg/h"]')
-    pg.wait_for_timeout(200)
-    check("right list click switches the to unit", pg.inner_text("#toSym") == "kg/h", pg.inner_text("#toSym"))
-    check("big value follows the new to unit",
-          approx(pg.input_value("#toVal"), 2174400, 1e-9), pg.input_value("#toVal"))
-    check("exponential notation follows too", pg.inner_text("#toExp") == "2.1744E+006", pg.inner_text("#toExp"))
+    check("table unit click switches the result unit", pg.inner_text("#toSym") == "kg/h", pg.inner_text("#toSym"))
+    check("big value follows the new result unit",
+          approx(pg.input_value("#toVal"), 547939.58, 1e-8), pg.input_value("#toVal"))
+    check("exponential notation follows too", pg.inner_text("#toExp") == "5.4794E+005", pg.inner_text("#toExp"))
+    pg.click('#toList [data-base="kg/s"]')
+    pg.wait_for_timeout(250)
+    check("table 기준 click switches the base unit", pg.inner_text("#fromSym") == "kg/s", pg.inner_text("#fromSym"))
+    check("…the result unit is untouched", pg.inner_text("#toSym") == "kg/h", pg.inner_text("#toSym"))
+    pick_unit(pg, "from", "ton(US)/h")
+    pick_unit(pg, "to", "t/h")
+    open_table(pg)
 
     # ---- swap
     before = pg.evaluate("window.__unitlab.state()")["cats"]["massflow"]
@@ -169,17 +233,14 @@ with sync_playwright() as p:
     pg.wait_for_timeout(250)
     after = pg.evaluate("window.__unitlab.state()")["cats"]["massflow"]
     check("swap exchanges the two units", after["from"] == before["to"] and after["to"] == before["from"], (before, after))
-    check("swap keeps the quantity (604 kg/s becomes 2 174 400 kg/h)",
-          approx(pg.input_value("#rawIn"), 2174400, 1e-9), pg.input_value("#rawIn"))
+    check("swap keeps the quantity (604 t/h becomes 547.94 t/h)",
+          approx(pg.input_value("#rawIn"), 547.93958, 1e-7), pg.input_value("#rawIn"))
     pg.click("#swapBtn")
     pg.wait_for_timeout(200)
 
     # ---- reverse: typing in the big value drives the left side
-    pick_cat(pg, "massflow")
-    pg.click('#fromList [data-sel="kg/s"]')
-    pg.wait_for_timeout(200)
-    pg.click('#toList .usel[data-sel="kg/h"]')
-    pg.wait_for_timeout(200)
+    pick_unit(pg, "from", "kg/s")
+    pick_unit(pg, "to", "kg/h")
     raw(pg, "604")
     check("setup: 604 kg/s = 2 174 400 kg/h", approx(pg.input_value("#toVal"), 2174400, 1e-9), pg.input_value("#toVal"))
     pg.fill("#toVal", "")
@@ -187,27 +248,28 @@ with sync_playwright() as p:
     pg.wait_for_timeout(250)
     check("editing the big value computes the from value back (1000 kg/h = 0.27778 kg/s)",
           approx(pg.input_value("#rawIn"), 0.27777778, 1e-6), pg.input_value("#rawIn"))
-    check("…and refreshes the other result rows",
+    open_table(pg)
+    check("…and refreshes the table rows",
           approx(pg.locator('#toList .u-val[data-edit="t/h"]').input_value(), 1.0, 1e-6),
           pg.locator('#toList .u-val[data-edit="t/h"]').input_value())
 
-    # ---- reverse: typing in any result row
+    # ---- reverse: typing in any table row
     rowv = pg.locator('#toList .u-val[data-edit="kg/min"]')
     rowv.click()
     rowv.fill("")
     rowv.type("500", delay=20)
     pg.wait_for_timeout(250)
-    check("editing a result row makes that unit the to unit", pg.inner_text("#toSym") == "kg/min", pg.inner_text("#toSym"))
+    check("editing a table row makes that unit the result unit", pg.inner_text("#toSym") == "kg/min", pg.inner_text("#toSym"))
     check("…and back-computes the from value (500 kg/min = 8.3333 kg/s)",
           approx(pg.input_value("#rawIn"), 8.3333333, 1e-6), pg.input_value("#rawIn"))
 
     # ---- multi-number input
-    pg.click('#fromList [data-sel="kg/s"]')
-    pg.wait_for_timeout(200)
+    pick_unit(pg, "from", "kg/s")
     raw(pg, "604, 1200, 2500")
     check("multi: chips for every value", pg.locator("#toMulti .mchip").count() == 3,
           pg.locator("#toMulti .mchip").count())
     check("multi: value count label", "3" in pg.inner_text("#valueCount"), pg.inner_text("#valueCount"))
+    open_table(pg)
     check("multi: results shown as a units × values table", pg.locator("#toList table.mtable").count() == 1)
     check("multi: table has a row per unit", pg.locator("#toList table.mtable tbody tr").count() == 10,
           pg.locator("#toList table.mtable tbody tr").count())
@@ -228,11 +290,16 @@ with sync_playwright() as p:
 
     # ---- copy a single value
     raw(pg, "604")
+    open_table(pg)
     pg.click('#toList .urow[data-unit="t/h"] .copy')
     pg.wait_for_timeout(250)
     clip = pg.evaluate("navigator.clipboard.readText()")
-    check("copy a result row value", clip.strip() == pg.locator('#toList .u-val[data-edit="t/h"]').input_value(), clip)
+    check("copy a table row value", clip.strip() == pg.locator('#toList .u-val[data-edit="t/h"]').input_value(), clip)
     check("copy shows a toast", pg.locator("#toast.on").count() == 1)
+    pg.click("#copyBig")
+    pg.wait_for_timeout(250)
+    check("copy the big result value",
+          pg.evaluate("navigator.clipboard.readText()").strip() == pg.input_value("#toVal"))
 
     # ---- precision
     pg.select_option("#precSel", "4")
@@ -245,26 +312,31 @@ with sync_playwright() as p:
     # ---- system filter
     pg.click('.chip[data-sys="FPS"]')
     pg.wait_for_timeout(250)
-    fps = pg.eval_on_selector_all("#fromList .urow", "e=>e.map(x=>x.dataset.sel)")
+    fps = pg.eval_on_selector_all("#toList .urow[data-unit]", "e=>e.map(x=>x.dataset.unit)")
     check("FPS filter shows FPS units of the category", "lbm/s" in fps and "g/s" not in fps, fps)
     check("FPS filter keeps the units in use visible", "kg/s" in fps and "kg/min" in fps, fps)
     pg.click('.chip[data-sys="all"]')
     pg.wait_for_timeout(200)
     check("filter back to all restores every unit",
-          pg.locator("#fromList .urow").count() == 10, pg.locator("#fromList .urow").count())
+          pg.locator("#toList .urow[data-unit]").count() == 10, pg.locator("#toList .urow[data-unit]").count())
+    close_table(pg)
+    check("table toggle collapses again", pg.locator("#allUnits").is_hidden())
 
     # ---- categories: panel, quick tabs, search
     pick_cat(pg, "temperature")
     check("category panel switches category", pg.evaluate("window.__unitlab.state()")["cat"] == "temperature")
-    check("temperature panel shows °C/°F/K/°R", pg.locator("#fromList .urow").count() == 4,
-          pg.locator("#fromList .urow").count())
+    pg.click("#toPick")
+    pg.wait_for_timeout(200)
+    check("temperature dropdown offers °C/°F/K/°R", pg.locator("#uPop .upop-o").count() == 4,
+          pg.locator("#uPop .upop-o").count())
+    pg.click('#uPop [data-pick-sym="°R"]')
+    pg.wait_for_timeout(220)
+    check("result unit switched to °R", pg.inner_text("#toSym") == "°R", pg.inner_text("#toSym"))
 
     pg.click('#qtabs [data-quick="pressure"]')
     pg.wait_for_timeout(220)
     check("quick tab switches category", pg.evaluate("window.__unitlab.state()")["cat"] == "pressure")
     raw(pg, "1")
-    pg.click("#swapBtn") if False else None
-    pg.wait_for_timeout(50)
 
     pg.fill("#q", "psi")
     pg.wait_for_timeout(300)
@@ -277,7 +349,7 @@ with sync_playwright() as p:
           pg.evaluate("window.__unitlab.state()")["cats"].get("pressure"))
     check("search box is cleared after the jump", pg.input_value("#q") == "")
 
-    # ---- quick tab customisation (steering #15519)
+    # ---- quick tab customisation
     default_tabs = pg.eval_on_selector_all("#qtabs [data-quick]", "e=>e.map(x=>x.dataset.quick)")
     check("default quick tabs", default_tabs == ["length", "area", "volflow", "pressure", "temperature", "enthalpy", "force"],
           default_tabs)
@@ -320,6 +392,60 @@ with sync_playwright() as p:
 
     # ---- comparison cards
     check("three comparison cards by default", pg.locator(".ccard").count() == 3, pg.locator(".ccard").count())
+    card = pg.locator('.ccard[data-id="temperature"]')
+    check("card has a base value field and a base-unit dropdown",
+          card.locator("[data-cbase]").count() == 1 and card.locator('[data-act="base"]').count() == 1)
+    check("card shows only its pinned units (4 units, base excluded)", card.locator(".cres").count() == 3,
+          card.locator(".cres").count())
+    card.locator('[data-act="base"]').click()
+    pg.wait_for_timeout(250)
+    check("card base dropdown opens", pg.locator("#uPop .upop-o").count() == 4,
+          pg.locator("#uPop .upop-o").count())
+    pg.click('#uPop [data-pick-sym="K"]')
+    pg.wait_for_timeout(300)
+    check("card base unit changes and keeps the quantity (25 °C = 298.15 K)",
+          card.locator('.ccur .usym').inner_text() == "K"
+          and approx(card.locator("[data-cbase]").input_value(), 298.15, 1e-6),
+          (card.locator('.ccur .usym').inner_text(), card.locator("[data-cbase]").input_value()))
+    card.locator('[data-act="base"]').click()
+    pg.wait_for_timeout(200)
+    pg.click('#uPop [data-pick-sym="°C"]')
+    pg.wait_for_timeout(300)
+    card.locator('.cres-u[data-set="°F"]').click()
+    pg.wait_for_timeout(250)
+    check("card row symbol makes that unit the base (25 °C → 77 °F)",
+          card.locator('.ccur .usym').inner_text() == "°F"
+          and approx(card.locator("[data-cbase]").input_value(), 77, 1e-6),
+          (card.locator('.ccur .usym').inner_text(), card.locator("[data-cbase]").input_value()))
+    card.locator('[data-act="base"]').click()
+    pg.wait_for_timeout(200)
+    pg.click('#uPop [data-pick-sym="°C"]')
+    pg.wait_for_timeout(300)
+    card.locator('.cval').click()
+    card.locator('.cval').fill("")
+    card.locator('.cval').type("100", delay=15)
+    pg.wait_for_timeout(250)
+    check("card converts independently (100 °C = 212 °F)",
+          approx(card.locator('.cres[data-unit="°F"] .u-val').input_value(), 212, 1e-9),
+          card.locator('.cres[data-unit="°F"] .u-val').input_value())
+    card.locator('[data-act="all"]').click()
+    pg.wait_for_timeout(250)
+    check("card expands to every unit", card.locator(".cres").count() == 3, card.locator(".cres").count())
+    check("…and offers to collapse again", "접기" in card.locator('[data-act="all"]').inner_text(),
+          card.locator('[data-act="all"]').inner_text())
+    card.locator('[data-act="all"]').click()
+    pg.wait_for_timeout(200)
+    card.locator('.cval').click()
+    card.locator('.cval').fill("")
+    card.locator('.cval').type("25, 100", delay=12)
+    pg.wait_for_timeout(300)
+    check("card accepts several values at once", card.locator(".cval-ro").count() == 3,
+          card.locator(".cval-ro").count())
+    card.locator('.cval').click()
+    card.locator('.cval').fill("")
+    card.locator('.cval').type("25", delay=12)
+    pg.wait_for_timeout(250)
+
     pg.click("#cmpAdd")
     pg.wait_for_timeout(250)
     check("add-card dialog opens", pg.locator("#cmpAddDlg[open]").count() == 1)
@@ -329,14 +455,14 @@ with sync_playwright() as p:
     pg.wait_for_timeout(300)
     check("comparison card added", pg.locator(".ccard").count() == 4, pg.locator(".ccard").count())
     card = pg.locator('.ccard[data-id="enthalpy"]')
-    check("new card shows its default units", card.locator(".urow").count() == 4, card.locator(".urow").count())
-    card.locator('.u-val[data-edit="kJ/kg"]').click()
-    card.locator('.u-val[data-edit="kJ/kg"]').fill("")
-    card.locator('.u-val[data-edit="kJ/kg"]').type("100", delay=15)
+    check("new card shows its default units", card.locator(".cres").count() == 3, card.locator(".cres").count())
+    card.locator('.cval').click()
+    card.locator('.cval').fill("")
+    card.locator('.cval').type("100", delay=15)
     pg.wait_for_timeout(250)
     check("card converts independently (100 kJ/kg = 23.8846 kcal/kg)",
-          approx(card.locator('.u-val[data-edit="kcal/kg"]').input_value(), 23.88459, 1e-5),
-          card.locator('.u-val[data-edit="kcal/kg"]').input_value())
+          approx(card.locator('.cres[data-unit="kcal/kg"] .u-val').input_value(), 23.88459, 1e-5),
+          card.locator('.cres[data-unit="kcal/kg"] .u-val').input_value())
     order0 = pg.eval_on_selector_all(".ccard", "e=>e.map(x=>x.dataset.id)")
     card.locator('[data-act="menu"]').click()
     pg.wait_for_timeout(150)
@@ -384,22 +510,25 @@ with sync_playwright() as p:
     pg.click("#langBtn")
     pg.wait_for_timeout(300)
     check("language toggles to EN", pg.eval_on_selector("html", "e=>e.lang") == "en")
-    check("EN column titles", "from" in pg.inner_text(".ccol-from .ccol-t").lower(), pg.inner_text(".ccol-from .ccol-t"))
+    check("EN column titles", "from" in pg.inner_text(".cside-from .cside-t").lower(),
+          pg.inner_text(".cside-from .cside-t"))
+    check("EN unit labels", "Base unit" in pg.inner_text("#fromPick"), pg.inner_text("#fromPick"))
     check("EN quick tab label", pg.locator('#qtabs [data-quick="pressure"]').inner_text().strip() == "Pressure",
           pg.locator('#qtabs [data-quick="pressure"]').inner_text())
     pg.click("#langBtn")
     pg.wait_for_timeout(250)
-    check("back to KO", "변환 전" in pg.inner_text(".ccol-from .ccol-t"))
+    check("back to KO", "변환 전" in pg.inner_text(".cside-from .cside-t"))
     pg.click("#themeBtn")
     pg.wait_for_timeout(200)
     check("dark theme applied", pg.eval_on_selector("html", "e=>e.dataset.theme") == "dark")
-    pg.screenshot(path=ROOT + "/shots/v2-desktop-dark.png")
+    pg.screenshot(path=ROOT + "/shots/v21-desktop-dark.png")
     pg.click("#themeBtn")
     pg.wait_for_timeout(150)
 
-    # ---- persistence of the converter state
+    # ---- persistence of the converter state (including the table state)
     pick_cat(pg, "enthalpy")
     raw(pg, "1234")
+    open_table(pg)
     pg.wait_for_timeout(400)
     before_state = pg.evaluate("window.__unitlab.state()")
     pg.reload(wait_until="load")
@@ -410,6 +539,9 @@ with sync_playwright() as p:
     check("the from/to units of that category survive too",
           pg.evaluate("window.__unitlab.state()")["cats"]["enthalpy"] == before_state["cats"]["enthalpy"],
           pg.evaluate("window.__unitlab.state()")["cats"]["enthalpy"])
+    check("the expanded table state survives too",
+          pg.get_attribute("#allUnitsBtn", "aria-expanded") == "true")
+    close_table(pg)
 
     # ---- PWA
     sw = pg.evaluate("""async () => {
@@ -426,13 +558,13 @@ with sync_playwright() as p:
     cachev = pg.evaluate("""async () => {
         const keys = await caches.keys(); return keys;
     }""")
-    check("cache version bumped to v2", any("v2.0.0" in k for k in cachev), cachev)
+    check("cache version bumped to v2.1.0", any("v2.1.0" in k for k in cachev), cachev)
 
     pg.wait_for_timeout(800)
     ctx.set_offline(True)
     pg.reload(wait_until="load")
     pg.wait_for_timeout(700)
-    check("offline reload still renders the converter", pg.locator(".ccol-to").count() == 1)
+    check("offline reload still renders the converter", pg.locator(".conv").count() == 1)
     check("offline conversion works", "1234" in pg.input_value("#rawIn"), pg.input_value("#rawIn"))
     ctx.set_offline(False)
     pg.wait_for_timeout(300)
@@ -452,9 +584,9 @@ with sync_playwright() as p:
     shot_ctx = browser.new_context(viewport={"width": 1280, "height": 800}, locale="ko-KR")
     shot = shot_ctx.new_page()
     shot.goto(URL, wait_until="load")
-    shot.wait_for_timeout(800)
-    shot.screenshot(path=f"{DL}/unitlab-v2-desktop-1280x800.png")
-    shot.screenshot(path=ROOT + "/shots/desktop-final.png")
+    shot.wait_for_timeout(900)
+    shot.screenshot(path=f"{DL}/unitlab-v21-desktop-1280x800.png")
+    shot.screenshot(path=ROOT + "/shots/v21-desktop-final.png")
     shot_ctx.close()
 
     # ---------------------------------------------------------------- mobile
@@ -472,37 +604,60 @@ with sync_playwright() as p:
 
     mb = m.evaluate("""() => {
         const r = s => document.querySelector(s).getBoundingClientRect();
-        return {from: [r('.ccol-from').top, r('.ccol-from').bottom],
-                to: [r('.ccol-to').top, r('.ccol-to').bottom],
+        return {from: [r('.cside-from').top, r('.cside-from').bottom],
+                to: [r('.cside-to').top, r('.cside-to').bottom],
                 paneHidden: getComputedStyle(document.querySelector('.catpane')).display};
     }""")
     check("mobile: from/to stack vertically", mb["to"][0] >= mb["from"][1] - 2, mb)
     check("mobile: the category panel becomes a dialog", mb["paneHidden"] == "none", mb["paneHidden"])
 
-    small = m.evaluate("""() => [...document.querySelectorAll('button, .chip, select, .u-val, .qtab')]
+    small = m.evaluate("""() => [...document.querySelectorAll('button, .chip, select, .u-val, .qtab, .cval')]
         .filter(e=>e.offsetParent)
         .filter(e=>e.getBoundingClientRect().height < 33)
         .map(e=>(e.className||e.tagName)+':'+Math.round(e.getBoundingClientRect().height))""")
     check("mobile: every control >= 33px tall", not small, small)
 
-    m.locator('#fromList [data-sel="kg/h"]').tap()
-    m.wait_for_timeout(200)
-    check("mobile: tapping a unit row switches the from unit", m.inner_text("#fromSym") == "kg/h", m.inner_text("#fromSym"))
+    m.locator("#fromPick").tap()
+    m.wait_for_timeout(300)
+    check("mobile: dropdown opens with every unit", m.locator("#uPop .upop-o").count() == 10,
+          m.locator("#uPop .upop-o").count())
+    fits = m.evaluate("""() => { const r = document.querySelector('#uPop').getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight; }""")
+    check("mobile: dropdown fits inside the screen", fits)
+    m.locator('#uPop [data-pick-sym="kg/h"]').tap()
+    m.wait_for_timeout(250)
+    check("mobile: tapping an option switches the unit", m.inner_text("#fromSym") == "kg/h", m.inner_text("#fromSym"))
     inp = m.locator("#rawIn")
     inp.tap()
     inp.fill("150")
     m.wait_for_timeout(250)
-    check("mobile: conversion updates", approx(m.locator('#toList .u-val[data-edit="t/h"]').input_value(), 0.15, 1e-9),
-          m.locator('#toList .u-val[data-edit="t/h"]').input_value())
-    m.locator('#toList .usel[data-sel="kg/s"]').tap()
+    check("mobile: conversion updates (150 kg/h = 0.15 t/h)",
+          approx(m.locator("#toVal").input_value(), 0.15, 1e-9),
+          m.locator("#toVal").input_value())
+
+    m.locator("#toPick").tap()
+    m.wait_for_timeout(250)
+    m.locator('#uPop [data-pick-sym="kg/s"]').tap()
+    m.wait_for_timeout(250)
+    check("mobile: result unit dropdown works", m.inner_text("#toSym") == "kg/s", m.inner_text("#toSym"))
+    check("mobile: 150 kg/h = 0.0416667 kg/s",
+          approx(m.locator("#toVal").input_value(), 0.041666667, 1e-6), m.locator("#toVal").input_value())
+
+    # mobile all-units table
+    m.locator("#allUnitsBtn").tap()
+    m.wait_for_timeout(300)
+    check("mobile: all-units table opens", m.locator("#toList .urow[data-unit]").count() == 10,
+          m.locator("#toList .urow[data-unit]").count())
+    check("mobile: no overflow with the table open",
+          m.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0,
+          m.evaluate("document.documentElement.scrollWidth - window.innerWidth"))
+    m.locator("#allUnitsBtn").tap()
     m.wait_for_timeout(200)
-    check("mobile: tapping a result row switches the to unit", m.inner_text("#toSym") == "kg/s", m.inner_text("#toSym"))
 
     # mobile category sheet
     m.locator("#catOpen").tap()
     m.wait_for_timeout(300)
     check("mobile: category sheet opens", m.locator("#catDlg[open]").count() == 1)
-    m.locator('#catDlg [data-pick="viscosity"]').count()
     m.locator('#catDlg [data-pick="dynvisc"]').tap()
     m.wait_for_timeout(300)
     check("mobile: category sheet switches category",
@@ -528,6 +683,8 @@ with sync_playwright() as p:
     mi.tap()
     mi.fill("1 2 3")
     m.wait_for_timeout(300)
+    m.locator("#allUnitsBtn").tap()
+    m.wait_for_timeout(300)
     check("mobile: multi-value table renders", m.locator("#toList table.mtable").count() == 1)
     check("mobile: no overflow with the multi table",
           m.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0,
@@ -551,9 +708,9 @@ with sync_playwright() as p:
                                is_mobile=True, has_touch=True, locale="ko-KR")
     ms = mctx.new_page()
     ms.goto(URL, wait_until="load")
-    ms.wait_for_timeout(800)
-    ms.screenshot(path=f"{DL}/unitlab-v2-mobile-390x844.png")
-    ms.screenshot(path=ROOT + "/shots/mobile-final.png")
+    ms.wait_for_timeout(900)
+    ms.screenshot(path=f"{DL}/unitlab-v21-mobile-390x844.png")
+    ms.screenshot(path=ROOT + "/shots/v21-mobile-final.png")
     mctx.close()
     browser.close()
 

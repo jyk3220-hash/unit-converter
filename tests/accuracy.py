@@ -2,7 +2,10 @@
 """Runs tests/accuracy.spec.js against units.js in Chromium (no Node needed).
 
 The suite itself is plain JS (tests/accuracy.spec.js); this file only loads
-units.js + the spec and prints the report.
+units.js + the spec and prints the report. The engine is UI-independent, so the
+v2.1 dropdown / collapsed-table redesign does not change these assertions — the
+UI side of v2.1 is covered by tests/sweep.py (dropdown contents), tests/e2e.py
+(collapsed table, picker, cards) and tests/ux.py.
 
 Run:  python3 tests/accuracy.py
 """

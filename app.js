@@ -1,4 +1,4 @@
-/* UnitLab v2 — UI logic. Vanilla JS, no dependencies. */
+/* UnitLab v2.1 — UI logic. Vanilla JS, no dependencies. */
 (function () {
   'use strict';
 
@@ -15,8 +15,13 @@
       fromTitle: '변환 전', toTitle: '변환 후',
       swap: '맞바꾸기', swapTip: '변환 전 단위와 변환 후 단위를 맞바꿉니다',
       copyVal: '복사', copied: '복사했습니다', copyRow: '값 복사',
-      fromUnit: '변환 전 단위', toUnit: '변환 후 단위',
+      fromUnit: '기준 단위', toUnit: '결과 단위',
       rawHint: '여러 값은 쉼표 · 공백 · 줄바꿈으로 구분해 한 번에 바꿀 수 있습니다.',
+      rawHintShort: '쉼표·공백·줄바꿈으로 여러 값을 한 번에',
+      allUnits: '전체 단위 표', hideUnits: '표 접기',
+      tableHint: '단위를 누르면 결과 단위 · 기준을 누르면 기준 단위',
+      baseShort: '기준', setFrom: '기준 단위로 바꾸기', setTo: '결과 단위로 바꾸기',
+      pickUnit: '단위 선택', unitN: '{n}개',
       catTitle: '도량형 선택', catMore: '도량형 전체',
       quickEdit: '빠른 탭 편집', quickTitle: '빠른 탭 편집',
       quickLead: '위쪽 빠른 탭에 두고 싶은 도량형을 골라 두세요. 이 기기에 저장됩니다.',
@@ -32,7 +37,7 @@
       selAll: '전체 선택', selNone: '전체 해제', selCount: '{n}/{t} 선택',
       minOne: '단위는 최소 1개 이상 보여야 합니다.',
       menu: '카드 메뉴', moveUp: '위로 이동', moveDown: '아래로 이동', removeCard: '카드 닫기', reorder: '끌어서 순서 바꾸기',
-      baseTag: '기준',
+      baseTag: '기준', cardBase: '기준 값', cardAll: '전체 {n}개 단위', cardHide: '접기',
       warnAbsZero: '절대영도(0 K)보다 낮은 값입니다 — -273.15 °C 미만은 물리적으로 불가능합니다',
       warnInvalid: '숫자가 아닌 값: {v}', invalidTokens: '숫자 아님: {v}',
       noNumbers: '변환할 숫자가 없습니다.', emptyValue: '값이 비어 있습니다.',
@@ -56,8 +61,13 @@
       fromTitle: 'From', toTitle: 'To',
       swap: 'Swap', swapTip: 'Swap the from and to units',
       copyVal: 'Copy', copied: 'Copied', copyRow: 'Copy value',
-      fromUnit: 'From unit', toUnit: 'To unit',
+      fromUnit: 'Base unit', toUnit: 'Result unit',
       rawHint: 'Separate several values with commas, spaces or line breaks to convert them at once.',
+      rawHintShort: 'Separate several values with commas, spaces or line breaks',
+      allUnits: 'All units', hideUnits: 'Hide table',
+      tableHint: 'Tap a unit to make it the result unit · tap Base to make it the base unit',
+      baseShort: 'Base', setFrom: 'Use as the base unit', setTo: 'Use as the result unit',
+      pickUnit: 'Pick a unit', unitN: '{n} units',
       catTitle: 'Categories', catMore: 'All categories',
       quickEdit: 'Edit quick tabs', quickTitle: 'Edit quick tabs',
       quickLead: 'Pick the categories you want to keep in the quick tab bar. Saved on this device.',
@@ -73,7 +83,7 @@
       selAll: 'Select all', selNone: 'Select none', selCount: '{n}/{t} selected',
       minOne: 'At least one unit must stay visible.',
       menu: 'Card menu', moveUp: 'Move up', moveDown: 'Move down', removeCard: 'Close card', reorder: 'Drag to reorder',
-      baseTag: 'BASE',
+      baseTag: 'BASE', cardBase: 'base value', cardAll: 'All {n} units', cardHide: 'Show less',
       warnAbsZero: 'Below absolute zero (0 K) — below -273.15 °C is not physically possible',
       warnInvalid: 'Not a number: {v}', invalidTokens: 'Not numeric: {v}',
       noNumbers: 'No numeric values found.', emptyValue: 'Nothing to copy.',
@@ -94,25 +104,27 @@
 
   var HELP = {
     ko: [
-      ['두 단 와 맞바꾸기', '<b>변환 전</b>에 값을 넣고 왼쪽 목록에서 단위를 고르면 오른쪽에 그 도량형의 <b>모든 단위 결과</b>가 나옵니다. <b>⇄ 맞바꾸기</b>는 두 단위를 한 번에 교환합니다.'],
-      ['역산', '오른쪽 큰 값이나 결과 목록의 값을 직접 고치면 왼쪽 기준값과 나머지 단위가 거꾸로 계산됩니다.'],
+      ['두 단위와 맞바꾸기', '<b>변환 전</b>에 값을 넣고 <b>기준 단위</b>를 눌러 단위를 고르면 오른쪽 <b>결과 단위</b>로 바뀝니다. <b>⇄ 맞바꾸기</b>는 두 단위를 한 번에 교환합니다.'],
+      ['역산', '오른쪽 큰 값이나 <b>전체 단위 표</b>의 값을 직접 고치면 왼쪽 기준값과 나머지 단위가 거꾸로 계산됩니다.'],
       ['여러 숫자', '변환 전 칸에 <b>604, 1200</b>처럼 쉼표·공백·줄바꿈으로 여러 값을 넣으면 모든 단위의 표로 한 번에 계산하고 TSV/CSV로 복사할 수 있습니다.'],
+      ['전체 단위 표', '기본은 접혀 있습니다. <b>전체 단위 표</b>를 누르면 그 도량형의 모든 단위 결과가 한 번에 펼쳐집니다.'],
       ['빠른 탭', '위쪽 빠른 탭은 <b>빠른 탭 편집</b>에서 원하는 도량형만 골라 바꿀 수 있고, 그 선택은 이 기기에 저장됩니다. 도량형 선택 패널의 점은 지금 빠른 탭에 있는 도량형입니다.'],
       ['도량형', '기본·전기·빛, 물리·기계, 화공, 방사선까지 60개 도량형 440개 단위를 담았습니다. 왼쪽 패널이나 <b>도량형 전체</b>에서 고릅니다.'],
       ['단위계 배지', '<b>SI</b> 국제단위계 · <b>MKS</b> kgf·cal·L·bar 같은 실무 미터법 · <b>CGS</b> cm·g·s 계열 · <b>FPS</b> 피트·파운드·초 · <b>Common</b> 계열 공통. 위쪽 필터로 한 계열만 볼 수 있습니다.'],
-      ['비교 카드', '온도·압력·유량처럼 함께 봐야 하는 도량형을 <b>비교 카드</b>로 아래에 띄워 두고, 끌어서 순서를 바꿉니다.'],
+      ['비교 카드', '온도·압력·유량처럼 함께 봐야 하는 도량형을 <b>비교 카드</b>로 아래에 띄워 두고, 카드의 기준 단위·값을 각자 바꾸며 끌어서 순서를 바꿉니다.'],
       ['포화 T↔P', '물·수증기의 포화온도와 포화압력을 IAPWS-IF97로 상호 계산합니다(임계점 647.096 K / 22.064 MPa까지).'],
       ['검색', '<kbd>/</kbd> 키로 검색창에 이동합니다. ↑↓로 결과를 고르고 Enter로 엽니다.'],
       ['저장·정확도', '설정과 입력값은 이 기기에만 저장되고 오프라인에서도 동작합니다. 모든 계수는 NIST SP 811 / BIPM 정의값에서 계산합니다.']
     ],
     en: [
-      ['Two columns & swap', 'Type in <b>From</b> and pick a unit in the left list — the right side shows <b>every unit</b> of that category. <b>⇄ Swap</b> exchanges both units at once.'],
-      ['Reverse calculation', 'Edit the large value on the right, or any value in the result list, and the left-side value is computed back from it.'],
+      ['Units & swap', 'Type a value in <b>From</b> and press the <b>base unit</b> to change it — the right side shows the <b>result unit</b>. <b>⇄ Swap</b> exchanges both units at once.'],
+      ['Reverse calculation', 'Edit the large value on the right, or any value in the <b>all-units table</b>, and the left-side value is computed back from it.'],
       ['Several numbers', 'Put <b>604, 1200</b> (comma, space or line break separated) into the From field to convert them all at once, shown as a table and copyable as TSV/CSV.'],
+      ['All-units table', 'Collapsed by default. Press <b>All units</b> to lay out every unit of the category with its result at once.'],
       ['Quick tabs', 'The quick tab bar is yours: <b>Edit quick tabs</b> adds or removes categories and the choice is stored on this device. A dot in the category panel marks the ones already there.'],
       ['Categories', '60 categories and 440 units covering basic, electric & light, physics & mechanical, chemical engineering and radiation. Pick from the left panel or <b>All categories</b>.'],
       ['System badges', '<b>SI</b> international · <b>MKS</b> metric engineering (kgf, cal, L, bar) · <b>CGS</b> cm·g·s · <b>FPS</b> foot·pound·second · <b>Common</b> no single family. Filter above to show one system.'],
-      ['Comparison cards', 'Keep related categories (temperature, pressure, flow) visible in <b>comparison cards</b> below and drag to reorder them.'],
+      ['Comparison cards', 'Keep related categories (temperature, pressure, flow) visible in <b>comparison cards</b> below — each card has its own base unit and value, and you can drag to reorder them.'],
       ['Saturation T↔P', 'Saturated water/steam temperature and pressure from IAPWS-IF97 (up to the critical point 647.096 K / 22.064 MPa).'],
       ['Search', 'Press <kbd>/</kbd> to jump to search, use ↑↓ to pick a result and Enter to open it.'],
       ['Storage & accuracy', 'Settings and inputs stay on this device and the app works offline. Every factor is derived from NIST SP 811 / BIPM defined constants.']
@@ -135,6 +147,7 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
+  function cssq(s) { return String(s).replace(/["\\]/g, '\\$&'); }
 
   /* ---------------- state ---------------- */
   function defCmp() {
@@ -150,7 +163,8 @@
       quick: UC.defaultQuick.slice(),
       cat: 'massflow',
       cats: { massflow: { from: 'ton(US)/h', to: 't/h', raw: '604' } },
-      cmp: defCmp()
+      cmp: defCmp(),
+      table: false
     };
   }
 
@@ -169,7 +183,7 @@
     var pinned = (p.pinned || []).filter(function (s) { return c.unitBySym[s]; });
     if (!pinned.length) pinned = c.defaults.slice();
     var unit = c.unitBySym[p.unit] ? p.unit : pinned[0];
-    return { id: p.id, pinned: pinned, unit: unit, raw: p.raw == null ? '1' : String(p.raw) };
+    return { id: p.id, pinned: pinned, unit: unit, raw: p.raw == null ? '1' : String(p.raw), all: !!p.all };
   }
 
   function loadState() {
@@ -203,6 +217,7 @@
     var cards = Array.isArray(s.cmp) ? s.cmp.map(normalizeCard).filter(Boolean) : d.cmp;
     var seen = {};
     out.cmp = cards.filter(function (p) { if (seen[p.id]) return false; seen[p.id] = 1; return true; });
+    out.table = (s.table === true);
     return out;
   }
 
@@ -258,6 +273,14 @@
     return n > 15 ? ' xs' : n > 11 ? ' long' : '';
   }
   function conv(fromSym, toSym, v) { return UC.convert(S.cat, fromSym, toSym, v); }
+  function badgeHTML(sys) {
+    return '<span class="badge ' + esc(sys) + '" title="' + esc(sysTitle(sys)) + '">' + esc(sys) + '</span>';
+  }
+  function metaHTML(u) {
+    return '<span class="umeta">' +
+      '<span class="utop"><span class="usym">' + esc(u.sym) + '</span>' + badgeHTML(u.sys) + '</span>' +
+      '<span class="uname">' + esc(unitLabel(u)) + '</span></span>';
+  }
 
   /* ---------------- rendering: quick tabs + categories ---------------- */
   var qtabs = $('#qtabs');
@@ -304,48 +327,67 @@
 
   /* ---------------- rendering: converter ---------------- */
   var rawIn = $('#rawIn'), rawHint = $('#rawHint'), toVal = $('#toVal'), toMulti = $('#toMulti'),
-    toExp = $('#toExp'), fromSym = $('#fromSym'), fromName = $('#fromName'),
-    toSym = $('#toSym'), toName = $('#toName'), fromList = $('#fromList'),
+    toExp = $('#toExp'), fromPick = $('#fromPick'), fromSym = $('#fromSym'), fromBadge = $('#fromBadge'),
+    fromName = $('#fromName'), toPick = $('#toPick'), toSym = $('#toSym'), toBadge = $('#toBadge'),
+    toName = $('#toName'), allUnitsBtn = $('#allUnitsBtn'), allUnits = $('#allUnits'),
     toList = $('#toList'), valueCount = $('#valueCount'), batchBar = $('#batchBar'),
     batchInfo = $('#batchInfo');
 
   var lastMulti = null, lastCount = -1;
 
-  function metaHTML(u) {
-    return '<span class="umeta">' +
-      '<span class="utop"><span class="usym">' + esc(u.sym) + '</span>' +
-      '<span class="badge ' + esc(u.sys) + '" title="' + esc(sysTitle(u.sys)) + '">' + esc(u.sys) + '</span></span>' +
-      '<span class="uname">' + esc(unitLabel(u)) + '</span></span>';
+  function setPickTrigger(btn, symEl, badgeEl, nameEl, u, sym, label) {
+    symEl.textContent = sym;
+    badgeEl.innerHTML = badgeHTML(u.sys);
+    nameEl.textContent = unitLabel(u);
+    btn.setAttribute('aria-label', label + ': ' + sym + ' ' + unitLabel(u));
   }
 
-  function fromRowHTML(u, active) {
-    return '<button class="urow' + (active ? ' on' : '') + '" type="button" role="option" aria-selected="' + (active ? 'true' : 'false') +
-      '" data-sel="' + esc(u.sym) + '">' + metaHTML(u) +
-      '<span class="tick" aria-hidden="true">' + (active ? '✓' : '') + '</span></button>';
-  }
-
-  function toRowHTML(u, value, active) {
-    return '<div class="urow' + (active ? ' on' : '') + '" data-unit="' + esc(u.sym) + '"' + (active ? ' aria-current="true"' : '') + '>' +
-      '<button class="usel" type="button" role="option" aria-selected="' + (active ? 'true' : 'false') + '" data-sel="' + esc(u.sym) + '">' +
+  function fromRowHTML(u, value, active, isBase) {
+    return '<div class="urow' + (active ? ' on' : '') + (isBase ? ' isbase' : '') + '" data-unit="' + esc(u.sym) + '">' +
+      '<button class="usel" type="button" data-sel="' + esc(u.sym) + '" aria-label="' + esc(T('setTo') + ' ' + u.sym) + '">' +
       metaHTML(u) + '</button>' +
       '<input class="u-val' + valClass(value) + '" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" ' +
       'data-edit="' + esc(u.sym) + '" value="' + esc(value) + '" aria-label="' + esc(u.sym + ' ' + unitLabel(u)) + '">' +
-      '<button class="copy" type="button" data-copy="' + esc(u.sym) + '" title="' + esc(T('copyRow')) + '" aria-label="' +
-      esc(T('copyRow') + ' ' + u.sym) + '">' + ICON.copy + '</button></div>';
+      '<button class="ubase" type="button" data-base="' + esc(u.sym) + '" title="' + esc(T('setFrom')) +
+      '" aria-label="' + esc(T('setFrom') + ' ' + u.sym) + '">' + esc(T('baseShort')) + '</button>' +
+      '<button class="copy" type="button" data-copy="' + esc(u.sym) + '" title="' + esc(T('copyRow')) +
+      '" aria-label="' + esc(T('copyRow') + ' ' + u.sym) + '">' + ICON.copy + '</button></div>';
   }
 
-  function multiTableHTML(nums, units, toS) {
+  function multiTableHTML(nums, units, toS, fromS) {
     var head = '<tr><th class="c0">' + esc(T('units')) + '</th>' + nums.map(function (n, i) {
       return '<th>' + (i + 1) + '</th>';
     }).join('') + '</tr>';
     var body = units.map(function (u) {
-      return '<tr' + (u.sym === toS ? ' class="on"' : '') + '><th class="c0"><span class="usym">' + esc(u.sym) + '</span>' +
-        '<span class="badge ' + esc(u.sys) + '">' + esc(u.sys) + '</span></th>' +
+      var cls = (u.sym === toS ? ' on' : '') + (u.sym === fromS ? ' isbase' : '');
+      return '<tr' + (cls ? ' class="' + cls.trim() + '"' : '') + '><th class="c0"><span class="usym">' + esc(u.sym) + '</span>' +
+        badgeHTML(u.sys) + '</th>' +
         nums.map(function (n) {
-          return '<td>' + esc(fmt(conv(cur().from, u.sym, n))) + '</td>';
+          return '<td>' + esc(fmt(conv(fromS || cur().from, u.sym, n))) + '</td>';
         }).join('') + '</tr>';
     }).join('');
     return '<div class="mtablewrap"><table class="mtable"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+  }
+
+  function renderTable(nums, tu, st) {
+    allUnits.hidden = !S.table;
+    allUnitsBtn.setAttribute('aria-expanded', S.table ? 'true' : 'false');
+    allUnitsBtn.setAttribute('aria-label', S.table ? T('hideUnits') : T('allUnits'));
+    allUnitsBtn.classList.toggle('on', !!S.table);
+    var lbl = $('.tablebtn-lbl', allUnitsBtn);
+    if (lbl) lbl.textContent = S.table ? T('hideUnits') : T('allUnits');
+    if (!S.table) { toList.innerHTML = ''; return; }
+    if (!nums.length) {
+      toList.innerHTML = '<div class="list-empty">' + esc(T('noNumbers')) + '</div>';
+      return;
+    }
+    if (nums.length > 1) {
+      toList.innerHTML = multiTableHTML(nums, tu, st.to, st.from);
+      return;
+    }
+    toList.innerHTML = tu.map(function (u) {
+      return fromRowHTML(u, fmt(conv(st.from, u.sym, nums[0])), u.sym === st.to, u.sym === st.from);
+    }).join('');
   }
 
   function renderConv() {
@@ -355,28 +397,13 @@
 
     if (document.activeElement !== rawIn) rawIn.value = st.raw;
 
-    fromSym.textContent = st.from;
-    fromName.textContent = unitLabel(fromU);
-    toSym.textContent = st.to;
-    toName.textContent = unitLabel(toU);
-
-    /* left: unit chooser (like V1.35 the left column lists units only) */
-    var fu = listUnits(S.cat, [st.from, st.to]);
-    fromList.innerHTML = fu.map(function (u) { return fromRowHTML(u, u.sym === st.from); }).join('');
+    setPickTrigger(fromPick, fromSym, fromBadge, fromName, fromU, st.from, T('fromUnit'));
+    setPickTrigger(toPick, toSym, toBadge, toName, toU, st.to, T('toUnit'));
 
     var p = UC.parseList(st.raw);
     var nums = p.nums;
     var multi = nums.length > 1;
     var tu = listUnits(S.cat, [st.from, st.to]);
-
-    if (multi) {
-      toList.innerHTML = multiTableHTML(nums, tu, st.to);
-    } else {
-      toList.innerHTML = tu.map(function (u) {
-        var v = nums.length ? fmt(conv(st.from, u.sym, nums[0])) : '';
-        return toRowHTML(u, v, u.sym === st.to);
-      }).join('');
-    }
 
     /* big value */
     if (multi) {
@@ -396,6 +423,8 @@
       toExp.textContent = nums.length ? UC.formatExp(conv(st.from, st.to, nums[0])) : '';
       valueCount.textContent = '';
     }
+
+    renderTable(nums, tu, st);
 
     /* multi-value bar */
     batchBar.hidden = !multi;
@@ -427,14 +456,15 @@
     var bad = !!msg;
     if (bad) rawIn.setAttribute('aria-invalid', 'true');
     else rawIn.removeAttribute('aria-invalid');
-    rawHint.textContent = msg || T('rawHint');
+    rawHint.textContent = msg || T('rawHintShort');
+    rawHint.title = bad ? msg : T('rawHint');
     rawHint.classList.toggle('bad', bad);
   }
 
   function autosize() {
     if (!rawIn) return;
     rawIn.style.height = 'auto';
-    var h = Math.min(Math.max(rawIn.scrollHeight, 62), 148);
+    var h = Math.min(Math.max(rawIn.scrollHeight, 54), 148);
     rawIn.style.height = h + 'px';
   }
 
@@ -452,45 +482,32 @@
     }
     toExp.textContent = nums.length ? UC.formatExp(first) : '';
 
-    if (multi) {
-      /* chips and the units × values table are refreshed in place */
-      $$('#toMulti .mchip').forEach(function (chip, i) {
-        if (nums[i] == null) return;
-        chip.textContent = fmt(conv(st.from, st.to, nums[i]));
-      });
-      $$('#toList table.mtable tbody tr').forEach(function (tr) {
-        var symEl = tr.querySelector('.usym');
-        if (!symEl) return;
-        var sym = symEl.textContent;
-        var tds = tr.querySelectorAll('td');
-        for (var i = 0; i < tds.length && i < nums.length; i++) {
-          tds[i].textContent = fmt(conv(st.from, sym, nums[i]));
-        }
-        tr.classList.toggle('on', sym === st.to);
-      });
-    } else {
-      $$('.urow[data-unit]', toList).forEach(function (row) {
-        var sym = row.dataset.unit;
-        var inp = $('.u-val', row);
-        var on = sym === st.to;
-        row.classList.toggle('on', on);
-        if (on) row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current');
-        var sel = $('.usel', row);
-        if (sel) sel.setAttribute('aria-selected', on ? 'true' : 'false');
-        var next = nums.length ? fmt(conv(st.from, sym, nums[0])) : '';
-        if (inp && inp !== skipEl) {
-          inp.value = next;
-          inp.className = 'u-val' + valClass(next);
-        }
-      });
+    if (S.table) {
+      if (multi) {
+        toList.innerHTML = multiTableHTML(nums, listUnits(S.cat, [st.from, st.to]), st.to, st.from);
+      } else {
+        $$('#toList .urow[data-unit]').forEach(function (row) {
+          var sym = row.dataset.unit;
+          var inp = $('.u-val', row);
+          var on = sym === st.to;
+          row.classList.toggle('on', on);
+          row.classList.toggle('isbase', sym === st.from);
+          var sel = $('.usel', row);
+          if (sel) sel.setAttribute('aria-selected', on ? 'true' : 'false');
+          var next = nums.length ? fmt(conv(st.from, sym, nums[0])) : '';
+          if (inp && inp !== skipEl) {
+            inp.value = next;
+            inp.className = 'u-val' + valClass(next);
+          }
+        });
+      }
     }
     valueCount.textContent = multi ? tpl(T('valuesN'), { n: nums.length }) : '';
     if (multi) {
       batchInfo.innerHTML = tpl(T('batchInfo'), { n: nums.length, m: c.units.length }) +
         (p.invalid.length ? ' · <span style="color:var(--danger)">' + esc(tpl(T('invalidTokens'), { v: p.invalid.slice(0, 3).join(', ') })) + '</span>' : '');
     }
-    toSym.textContent = st.to;
-    toName.textContent = unitLabel(c.unitBySym[st.to]);
+    setPickTrigger(toPick, toSym, toBadge, toName, c.unitBySym[st.to], st.to, T('toUnit'));
     applyWarn(p);
   }
 
@@ -508,34 +525,237 @@
     return true;
   }
 
+  /* ---------------- unit picker popover ---------------- */
+  var uPop = $('#uPop');
+  var pick = null; /* { kind: 'from'|'to'|'card', cardId, anchor } */
+  var typeBuf = '', typeTimer = null;
+
+  function pickerUnits() {
+    if (!pick) return [];
+    if (pick.kind === 'card') {
+      var p = cardById(pick.cardId);
+      if (!p) return [];
+      return listUnits(pick.cardId, p.pinned.concat([p.unit]));
+    }
+    var st = cur();
+    return listUnits(S.cat, [st.from, st.to]);
+  }
+  function pickerCurrent() {
+    if (!pick) return '';
+    if (pick.kind === 'card') { var p = cardById(pick.cardId); return p ? p.unit : ''; }
+    var st = cur();
+    return pick.kind === 'from' ? st.from : st.to;
+  }
+
+  function renderPickerList(filter) {
+    if (!pick) return;
+    var units = pickerUnits();
+    var curSym = pickerCurrent();
+    var f = (filter || '').trim().toLowerCase();
+    var shown = units.filter(function (u) {
+      return !f || (u.sym + ' ' + u.ko + ' ' + u.en).toLowerCase().indexOf(f) >= 0;
+    });
+    var tools = $('.upop-tools', uPop), cnt = $('#upopCount', uPop);
+    if (tools) tools.hidden = units.length <= 7;
+    if (cnt) cnt.textContent = tpl(T('unitN'), { n: shown.length });
+    $('#upopList', uPop).innerHTML = shown.length ? shown.map(function (u) {
+      var on = u.sym === curSym;
+      return '<button class="upop-o' + (on ? ' on' : '') + '" type="button" role="option" tabindex="-1" ' +
+        'aria-selected="' + (on ? 'true' : 'false') + '" data-pick-sym="' + esc(u.sym) + '">' +
+        '<span class="upop-sym">' + esc(u.sym) + '</span>' + badgeHTML(u.sys) +
+        '<span class="upop-name">' + esc(unitLabel(u)) + '</span>' +
+        '<span class="upop-chk" aria-hidden="true">' + (on ? '✓' : '') + '</span></button>';
+    }).join('') : '<div class="upop-empty">' + esc(T('noMatch')) + '</div>';
+  }
+
+  function positionPicker() {
+    if (!pick) return;
+    var r = pick.anchor.getBoundingClientRect();
+    var minW = window.innerWidth <= 620 ? 340 : 272;
+    var w = Math.min(Math.max(Math.round(r.width), minW), window.innerWidth - 16);
+    var left = Math.round(r.left);
+    if (left + w > window.innerWidth - 8) left = Math.max(8, window.innerWidth - 8 - w);
+    uPop.style.width = w + 'px';
+    uPop.style.left = left + 'px';
+    uPop.style.top = Math.round(r.bottom + 6) + 'px';
+    var h = uPop.offsetHeight;
+    if (r.bottom + 6 + h > window.innerHeight - 8) {
+      var up = Math.round(r.top - 6 - h);
+      uPop.style.top = (up >= 8 ? up : Math.max(8, window.innerHeight - 8 - h)) + 'px';
+      uPop.classList.toggle('above', up >= 8);
+    } else {
+      uPop.classList.remove('above');
+    }
+  }
+
+  function openPicker(kind, anchor, cardId) {
+    if (pick) closePicker(false);
+    pick = { kind: kind, anchor: anchor, cardId: cardId };
+    var catId = kind === 'card' ? cardId : S.cat;
+    var c = UC.cat(catId);
+    var title = kind === 'from' ? T('fromUnit') : (kind === 'to' ? T('toUnit') : T('fromUnit'));
+    uPop.innerHTML =
+      '<div class="upop-h"><span class="upop-t">' + esc(title) + '</span><span class="upop-c">' + esc(catLabel(c)) + '</span>' +
+      '<em id="upopCount" class="upop-count"></em></div>' +
+      '<div class="upop-tools" hidden><input id="upopQ" type="search" autocomplete="off" spellcheck="false" placeholder="' +
+      esc(T('unitSearch')) + '" aria-label="' + esc(T('unitSearch')) + '"></div>' +
+      '<div id="upopList" class="upop-list" role="listbox" aria-label="' + esc(T('pickUnit')) + '"></div>';
+    uPop.hidden = false;
+    renderPickerList('');
+    positionPicker();
+    anchor.setAttribute('aria-expanded', 'true');
+    var q = $('#upopQ', uPop);
+    if (q && !q.parentNode.hidden) q.focus({ preventScroll: true });
+    else {
+      var first = $('#upopList .upop-o.on', uPop) || $('#upopList .upop-o', uPop);
+      if (first) first.focus({ preventScroll: true });
+    }
+  }
+
+  function closePicker(focusBack) {
+    if (!pick) return;
+    var a = pick.anchor;
+    try { a.setAttribute('aria-expanded', 'false'); } catch (e) { }
+    pick = null;
+    uPop.hidden = true;
+    uPop.innerHTML = '';
+    uPop.classList.remove('above');
+    typeBuf = '';
+    if (focusBack && a && a.isConnected && a.focus) a.focus({ preventScroll: true });
+  }
+
+  function chooseUnit(sym) {
+    if (!pick) return;
+    var kind = pick.kind, cardId = pick.cardId;
+    if (kind === 'card') {
+      var p = cardById(cardId);
+      if (p && UC.cat(p.id).unitBySym[sym]) {
+        var bv = UC.parseNumber(p.raw);
+        if (!isNaN(bv) && p.unit !== sym) p.raw = fmt(UC.convert(p.id, p.unit, sym, bv));
+        p.unit = sym;
+        closePicker(false);
+        renderCmp(); save();
+        return;
+      }
+    } else {
+      var st = cur();
+      if (UC.cat(S.cat).unitBySym[sym]) {
+        if (kind === 'from') {
+          if (st.to === sym) st.to = st.from;
+          st.from = sym;
+        } else {
+          st.to = sym;
+        }
+        lastMulti = null;
+        closePicker(true);
+        renderConv(); save();
+        return;
+      }
+    }
+    closePicker(true);
+  }
+
+  uPop.addEventListener('click', function (e) {
+    var o = e.target.closest('[data-pick-sym]');
+    if (!o) return;
+    chooseUnit(o.dataset.pickSym);
+  });
+
+  uPop.addEventListener('keydown', function (e) {
+    var opts = $$('.upop-o', uPop);
+    var q = $('#upopQ', uPop);
+    var inQ = q && document.activeElement === q;
+    var i = opts.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (inQ) { if (opts[0]) opts[0].focus({ preventScroll: false }); }
+      else if (opts[i + 1]) opts[i + 1].focus();
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (inQ) { if (opts[opts.length - 1]) opts[opts.length - 1].focus(); }
+      else if (i > 0) opts[i - 1].focus();
+      else if (q && !q.parentNode.hidden) q.focus();
+      return;
+    }
+    if (e.key === 'Home') { e.preventDefault(); if (opts[0]) opts[0].focus(); return; }
+    if (e.key === 'End') { e.preventDefault(); if (opts[opts.length - 1]) opts[opts.length - 1].focus(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePicker(true); return; }
+    if (e.key === 'Tab') { closePicker(false); return; }
+    if (e.key.length === 1 && !inQ && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      typeBuf += e.key.toLowerCase();
+      clearTimeout(typeTimer);
+      typeTimer = setTimeout(function () { typeBuf = ''; }, 700);
+      for (var k = 0; k < opts.length; k++) {
+        var sy = $('.upop-sym', opts[k]).textContent.toLowerCase();
+        if (sy.indexOf(typeBuf) === 0) { opts[k].focus(); break; }
+      }
+    }
+  });
+
+  uPop.addEventListener('input', function (e) {
+    if (e.target.id !== 'upopQ') return;
+    renderPickerList(e.target.value);
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!pick) return;
+    if (e.target.closest('#uPop')) return;
+    if (pick.anchor && (pick.anchor === e.target || pick.anchor.contains(e.target))) return;
+    closePicker(false);
+  });
+  window.addEventListener('scroll', function (e) {
+    if (!pick) return;
+    if (e.target && e.target.nodeType === 1 && uPop.contains(e.target)) return;
+    closePicker(false);
+  }, true);
+  window.addEventListener('resize', function () { if (pick) positionPicker(); });
+
   /* ---------------- rendering: comparison cards ---------------- */
   var cmpGrid = $('#cmpGrid');
 
+  function cardUnits(p) {
+    return listUnits(p.id, p.pinned.concat([p.unit]));
+  }
+  function cardCell(p, u, nums) {
+    if (!nums.length) return '';
+    if (nums.length > 1) {
+      return nums.map(function (n) { return fmt(UC.convert(p.id, p.unit, u.sym, n)); }).join(' · ');
+    }
+    return fmt(UC.convert(p.id, p.unit, u.sym, nums[0]));
+  }
+
   function cardHTML(p) {
     var c = UC.cat(p.id);
-    var units = listUnits(p.id, p.pinned.concat([p.unit]));
-    if (S.system === 'all') {
-      units = c.units.filter(function (u) { return p.pinned.indexOf(u.sym) >= 0; });
-    }
-    var baseV = UC.parseNumber(p.raw);
-    var rows = units.map(function (u) {
-      var v = p.unit === u.sym ? p.raw : (isNaN(baseV) ? '' : fmt(UC.convert(p.id, p.unit, u.sym, baseV)));
-      var on = p.unit === u.sym;
-      return '<div class="urow' + (on ? ' on' : '') + '" data-unit="' + esc(u.sym) + '">' +
-        '<button class="usel" type="button" data-sel="' + esc(u.sym) + '">' + metaHTML(u) + '</button>' +
-        '<input class="u-val' + valClass(v) + '" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" ' +
-        'data-edit="' + esc(u.sym) + '" value="' + esc(v) + '" aria-label="' + esc(u.sym + ' ' + unitLabel(u)) + '">' +
+    var baseU = c.unitBySym[p.unit];
+    var units = cardUnits(p);
+    var pinned = units.filter(function (u) { return p.pinned.indexOf(u.sym) >= 0; });
+    var shown = (p.all ? units : (pinned.length ? pinned : units.slice(0, 4)))
+      .filter(function (u) { return u.sym !== p.unit; });
+    var nums = UC.parseList(p.raw).nums;
+    var multi = nums.length > 1;
+    var rows = shown.map(function (u) {
+      var v = cardCell(p, u, nums);
+      return '<div class="cres" data-unit="' + esc(u.sym) + '">' +
+        '<button class="cres-u" type="button" data-set="' + esc(u.sym) + '" title="' + esc(T('setFrom')) +
+        '" aria-label="' + esc(T('setFrom') + ' ' + u.sym) + '"><span class="usym">' + esc(u.sym) + '</span>' + badgeHTML(u.sys) +
+        '<span class="uname">' + esc(unitLabel(u)) + '</span></button>' +
+        (multi
+          ? '<span class="cval-ro" title="' + esc(v) + '">' + esc(v) + '</span>'
+          : '<input class="u-val' + valClass(v) + '" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" ' +
+          'data-edit="' + esc(u.sym) + '" value="' + esc(v) + '" aria-label="' + esc(u.sym + ' ' + unitLabel(u)) + '">') +
         '<button class="copy" type="button" data-copy="' + esc(u.sym) + '" aria-label="' + esc(T('copyRow') + ' ' + u.sym) + '">' + ICON.copy + '</button>' +
         '</div>';
     }).join('');
+
     return '<section class="ccard" data-id="' + esc(p.id) + '" aria-label="' + esc(catLabel(c)) + '">' +
       '<header class="ccard-h">' +
       '<span class="handle" draggable="true" title="' + esc(T('reorder')) + '" aria-hidden="true">' + ICON.grip + '</span>' +
       '<h3 class="ccard-t">' + esc(catLabel(c)) + '</h3>' +
-      '<button class="upick" type="button" data-act="units" aria-haspopup="dialog" title="' +
+      '<button class="upick-c" type="button" data-act="units" aria-haspopup="dialog" title="' +
       esc(tpl(T('pickTitle'), { n: p.pinned.length, t: c.units.length })) + '">' +
-      esc(tpl(T('unitChip'), { n: p.pinned.length, t: c.units.length })) +
-      '<svg viewBox="0 0 10 6" width="8" height="5" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>' +
+      esc(tpl(T('unitChip'), { n: p.pinned.length, t: c.units.length })) + '</button>' +
       '<button class="more" type="button" data-act="menu" aria-haspopup="menu" aria-expanded="false" title="' + esc(T('menu')) +
       '" aria-label="' + esc(T('menu')) + '">⋯</button>' +
       '<div class="pmenu" hidden role="menu" aria-label="' + esc(T('menu')) + '">' +
@@ -544,11 +764,24 @@
       '<div class="pmenu-sep" role="separator"></div>' +
       '<button type="button" role="menuitem" class="danger" data-act="remove">' + esc(T('removeCard')) + '</button>' +
       '</div></header>' +
-      '<div class="ulist">' + rows + '</div>' +
+      '<div class="cbody">' +
+      '<div class="cbase">' +
+      '<input class="cval' + valClass(p.raw) + '" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" ' +
+      'data-cbase="' + esc(p.id) + '" value="' + esc(p.raw) + '" aria-label="' + esc(catLabel(c) + ' ' + T('cardBase')) + '">' +
+      '<button class="ccur" type="button" data-act="base" aria-haspopup="listbox" aria-expanded="false" aria-label="' +
+      esc(T('fromUnit') + ': ' + p.unit) + '"><span class="usym">' + esc(p.unit) + '</span>' + badgeHTML(baseU.sys) +
+      '<span class="uname">' + esc(unitLabel(baseU)) + '</span><span class="upick-car" aria-hidden="true"></span></button>' +
+      '</div>' +
+      '<div class="crows">' + (rows || '<div class="cres-empty">' + esc(T('noNumbers')) + '</div>') + '</div>' +
+      '</div>' +
+      '<footer class="ccard-f"><button class="call" type="button" data-act="all" aria-expanded="' + (p.all ? 'true' : 'false') + '">' +
+      esc(p.all ? T('cardHide') : tpl(T('cardAll'), { n: units.length })) +
+      '<span class="upick-car" aria-hidden="true"></span></button></footer>' +
       '</section>';
   }
 
   function renderCmp() {
+    if (pick && pick.kind === 'card') closePicker(false);
     if (!S.cmp.length) {
       cmpGrid.innerHTML = '<div class="cmp-empty">' + esc(T('cmpEmpty')) + '</div>';
       return;
@@ -571,14 +804,19 @@
   }
 
   function updateCard(el, p, skipEl) {
-    var baseV = UC.parseNumber(p.raw);
-    $$('.urow[data-unit]', el).forEach(function (row) {
+    var nums = UC.parseList(p.raw).nums;
+    var baseIn = $('[data-cbase]', el);
+    if (baseIn && baseIn !== skipEl) {
+      baseIn.value = p.raw;
+      baseIn.className = 'cval' + valClass(p.raw);
+    }
+    $$('.cres[data-unit]', el).forEach(function (row) {
       var sym = row.dataset.unit;
       var inp = $('.u-val', row);
-      var on = sym === p.unit;
-      row.classList.toggle('on', on);
-      var v = sym === p.unit ? p.raw : (isNaN(baseV) ? '' : fmt(UC.convert(p.id, p.unit, sym, baseV)));
+      var ro = $('.cval-ro', row);
+      var v = cardCell(p, { sym: sym }, nums);
       if (inp && inp !== skipEl) { inp.value = v; inp.className = 'u-val' + valClass(v); }
+      if (ro) { ro.textContent = v; ro.title = v; }
     });
   }
 
@@ -600,8 +838,7 @@
     if (lg) {
       lg.innerHTML = ['SI', 'MKS', 'CGS', 'FPS', 'Common'].map(function (s) {
         var i = UC.sysInfo[s];
-        return '<span class="lg"><span class="badge ' + s + '" title="' + esc(sysTitle(s)) + '">' + s + '</span>' +
-          esc(S.lang === 'en' ? i.shortEn : i.shortKo) + '</span>';
+        return '<span class="lg">' + badgeHTML(s) + esc(S.lang === 'en' ? i.shortEn : i.shortKo) + '</span>';
       }).join('');
     }
     $('#langBtn').textContent = S.lang === 'en' ? 'EN' : 'KO';
@@ -629,6 +866,7 @@
   /* ---------------- category switching ---------------- */
   function setCat(id, unitSym) {
     if (!UC.cat(id)) return;
+    if (pick) closePicker(false);
     S.cat = id;
     var st = cur();
     if (unitSym && UC.cat(id).unitBySym[unitSym]) {
@@ -640,6 +878,8 @@
       if (alt) st.to = alt;
     }
     lastMulti = null;
+    /* a category switch always shows that category's own value, even while the input has focus */
+    rawIn.value = st.raw;
     renderQuick(); renderCats(); renderConv(); save();
   }
 
@@ -686,7 +926,6 @@
     var st = cur();
     st.raw = rawIn.value;
     var p = UC.parseList(st.raw);
-    var multi = p.nums.length > 1;
     if (p.nums.length !== lastCount) {
       /* the list has to change shape (rows <-> table, one more column) */
       renderConv();
@@ -743,6 +982,43 @@
     toast(T('swap'));
   });
 
+  fromPick.addEventListener('click', function () { openPicker('from', fromPick); });
+  toPick.addEventListener('click', function () { openPicker('to', toPick); });
+
+  /* a listbox opens with ArrowDown like a native select */
+  function openPickerFromKey(el, e) {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return false;
+    e.preventDefault();
+    if (el.id === 'fromPick') openPicker('from', el);
+    else if (el.id === 'toPick') openPicker('to', el);
+    else {
+      var cardEl = el.closest('.ccard');
+      if (!cardEl) return true;
+      openPicker('card', el, cardEl.dataset.id);
+    }
+    if (e.key === 'ArrowUp') {
+      var opts = $$('#uPop .upop-o', uPop);
+      if (opts.length) opts[opts.length - 1].focus({ preventScroll: false });
+    }
+    return true;
+  }
+  fromPick.addEventListener('keydown', function (e) { openPickerFromKey(fromPick, e); });
+  toPick.addEventListener('keydown', function (e) { openPickerFromKey(toPick, e); });
+  cmpGrid.addEventListener('keydown', function (e) {
+    var base = e.target.closest('[data-act="base"]');
+    if (base) openPickerFromKey(base, e);
+  });
+
+  allUnitsBtn.addEventListener('click', function () {
+    S.table = !S.table;
+    var st = cur();
+    renderTable(UC.parseList(st.raw).nums, listUnits(S.cat, [st.from, st.to]), st);
+    save();
+    if (S.table) {
+      try { allUnitsBtn.scrollIntoView({ block: 'nearest' }); } catch (e) { }
+    }
+  });
+
   $('#copyTsv').addEventListener('click', function () {
     var m = tableMatrix();
     if (!m.nums.length) { toast(T('noNumbers')); return; }
@@ -760,58 +1036,36 @@
   document.addEventListener('click', function (e) {
     var cop = e.target.closest ? e.target.closest('[data-copy]') : null;
     if (cop) {
-      var host = cop.closest('.ccard') || cop.closest('.ccol') || document;
-      var card = cop.closest('.ccard');
-      var id = card && card.dataset.id;
-      var inp = $('.urow[data-unit="' + cssq(cop.dataset.copy) + '"] .u-val', host);
-      copyText(inp ? inp.value : '');
+      var host = cop.closest('.ccard') || cop.closest('#toList') || document;
+      var row = cop.closest('[data-unit]');
+      var val = '';
+      if (row) {
+        var inp = $('.u-val', row), ro = $('.cval-ro', row);
+        val = inp ? inp.value : (ro ? ro.textContent : '');
+      }
+      copyText(val);
       return;
     }
-    var sel = e.target.closest ? e.target.closest('[data-sel]') : null;
-    if (sel) {
-      var cardEl = sel.closest('.ccard');
-      if (cardEl) {
-        var p = cardById(cardEl.dataset.id);
-        if (p) {
-          var bv = UC.parseNumber(p.raw);
-          if (!isNaN(bv)) {
-            /* keep the number attached to its unit when the base unit changes */
-            if (p.unit !== sel.dataset.sel) p.raw = fmt(UC.convert(p.id, p.unit, sel.dataset.sel, bv));
-          }
-          p.unit = sel.dataset.sel;
-          updateCard(cardEl, p, null); save();
-        }
-        return;
-      }
-      var st = cur();
-      if (sel.closest('.to-list')) {
-        st.to = sel.dataset.sel;
-        $$('.urow[data-unit]', toList).forEach(function (row) {
-          var on = row.dataset.unit === st.to;
-          row.classList.toggle('on', on);
-          var s = $('.usel', row);
-          if (s) s.setAttribute('aria-selected', on ? 'true' : 'false');
-        });
-        toSym.textContent = st.to;
-        toName.textContent = unitLabel(UC.cat(S.cat).unitBySym[st.to]);
-        var p2 = UC.parseList(st.raw);
-        if (p2.nums.length === 1) {
-          toVal.value = fmt(conv(st.from, st.to, p2.nums[0]));
-          toVal.className = 'bigval' + valClass(toVal.value);
-          toExp.textContent = UC.formatExp(conv(st.from, st.to, p2.nums[0]));
-        }
-        save();
-      } else {
-        /* left list: the from unit changes, the typed number stays */
-        st.from = sel.dataset.sel;
+    var bas = e.target.closest ? e.target.closest('[data-base]') : null;
+    if (bas) {
+      var stb = cur();
+      var symB = bas.dataset.base;
+      if (UC.cat(S.cat).unitBySym[symB] && stb.from !== symB) {
+        if (stb.to === symB) stb.to = stb.from;
+        stb.from = symB;
         lastMulti = null;
         renderConv(); save();
       }
       return;
     }
+    var sel = e.target.closest ? e.target.closest('#toList [data-sel]') : null;
+    if (sel) {
+      var st = cur();
+      st.to = sel.dataset.sel;
+      renderConv(); save();
+      return;
+    }
   });
-
-  function cssq(s) { return String(s).replace(/["\\]/g, '\\$&'); }
 
   /* ---------------- compare cards events ---------------- */
   cmpGrid.addEventListener('click', function (e) {
@@ -819,6 +1073,19 @@
     if (!panelEl) { closeMenus(); return; }
     var p = cardById(panelEl.dataset.id);
     if (!p) return;
+
+    var setU = e.target.closest('[data-set]');
+    if (setU) {
+      var sym = setU.dataset.set;
+      var bv = UC.parseNumber(p.raw);
+      if (UC.cat(p.id).unitBySym[sym] && p.unit !== sym) {
+        if (!isNaN(bv)) p.raw = fmt(UC.convert(p.id, p.unit, sym, bv));
+        p.unit = sym;
+        renderCmp(); save();
+      }
+      return;
+    }
+
     var act = e.target.closest('[data-act]');
     if (!act) return;
     var a = act.dataset.act;
@@ -838,9 +1105,33 @@
       return;
     }
     if (a === 'units') { openUnits(p.id); return; }
+    if (a === 'base') { openPicker('card', act, p.id); return; }
+    if (a === 'all') { p.all = !p.all; renderCmp(); save(); return; }
   });
 
   cmpGrid.addEventListener('input', function (e) {
+    var baseIn = e.target.closest ? e.target.closest('[data-cbase]') : null;
+    if (baseIn) {
+      var cardEl0 = baseIn.closest('.ccard');
+      var p0 = cardById(cardEl0.dataset.id);
+      if (!p0) return;
+      var before = UC.parseList(p0.raw).nums.length > 1;
+      p0.raw = baseIn.value;
+      var after = UC.parseList(p0.raw).nums.length > 1;
+      if (before !== after) {
+        var pos = baseIn.selectionStart;
+        renderCmp();
+        var again = $('.ccard[data-id="' + cssq(p0.id) + '"] [data-cbase]', cmpGrid);
+        if (again) {
+          again.focus();
+          try { again.setSelectionRange(pos, pos); } catch (err) { }
+        }
+      } else {
+        updateCard(cardEl0, p0, baseIn);
+      }
+      save();
+      return;
+    }
     var inp = e.target.closest ? e.target.closest('[data-edit]') : null;
     if (!inp) return;
     var cardEl = inp.closest('.ccard');
@@ -1042,7 +1333,7 @@
     var id = b.dataset.catadd;
     var c = UC.cat(id);
     if (!cardById(id)) {
-      S.cmp.push({ id: id, pinned: c.defaults.slice(), unit: c.defaults[0] || c.base.sym, raw: '1' });
+      S.cmp.push({ id: id, pinned: c.defaults.slice(), unit: c.defaults[0] || c.base.sym, raw: '1', all: false });
       renderCmp(); save();
     }
     cmpAddDlg.close();
@@ -1058,7 +1349,7 @@
   var unitCardId = null;
   function openUnits(id) {
     unitCardId = id;
-    var c = UC.cat(id), p = cardById(id);
+    var c = UC.cat(id);
     $('#unitTitle').textContent = T('unitTitle') + ' — ' + catLabel(c);
     renderUnitList('');
     $('#unitQ').value = '';
@@ -1080,7 +1371,7 @@
       return '<label class="uopt"><input type="checkbox" data-utoggle="' + esc(u.sym) + '"' + (on ? ' checked' : '') + '>' +
         '<span class="uopt-sym">' + esc(u.sym) + '</span>' +
         '<span class="uopt-name">' + esc(unitLabel(u)) + '</span>' +
-        '<span class="badge ' + esc(u.sys) + '">' + esc(u.sys) + '</span></label>';
+        badgeHTML(u.sys) + '</label>';
     }).join('');
   }
   $('#unitList').addEventListener('change', function (e) {
@@ -1197,7 +1488,7 @@
     if (unitBtn) {
       setCat(unitBtn.dataset.cat, unitBtn.dataset.openUnit);
       hideResults(); qEl.value = ''; qClear.hidden = true;
-      var el = $('.ccol-from');
+      var el = $('.conv');
       if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   });
@@ -1301,6 +1592,7 @@
 
   /* ---------------- language / theme ---------------- */
   function rerenderAll() {
+    closePicker(false);
     applyStatic();
     renderQuick(); renderCats(); renderConv(); renderCmp();
     if (quickDlg.open) renderQuickList();
@@ -1364,6 +1656,28 @@
     steam: UC.steam,
     cats: CATS.length,
     units: CATS.reduce(function (a, c) { return a + c.units.length; }, 0),
-    setCat: setCat
+    setCat: setCat,
+    setFrom: function (sym) {
+      var st = cur();
+      if (!UC.cat(S.cat).unitBySym[sym]) return;
+      if (st.to === sym) st.to = st.from;
+      st.from = sym;
+      lastMulti = null;
+      renderConv(); save();
+    },
+    setTo: function (sym) {
+      var st = cur();
+      if (!UC.cat(S.cat).unitBySym[sym]) return;
+      st.to = sym;
+      renderConv(); save();
+    },
+    setTable: function (open) {
+      S.table = (open == null) ? !S.table : !!open;
+      var st = cur();
+      renderTable(UC.parseList(st.raw).nums, listUnits(S.cat, [st.from, st.to]), st);
+      save();
+      return S.table;
+    },
+    picker: function () { return pick ? { kind: pick.kind, card: pick.cardId } : null; }
   };
 })();

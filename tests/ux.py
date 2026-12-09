@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""UnitLab v2 UX verification — the heuristics the E2E suite does not cover.
+"""UnitLab v2.1 UX verification — the heuristics the E2E suite does not cover.
 
 Nielsen-style checklist turned into assertions:
+  * visibility       : the chosen unit is always on screen (dropdown trigger), the table is
+                       collapsed so the page stays calm, the open dropdown marks the current unit
   * error prevention : absolute-zero and non-numeric feedback, out-of-range steam input
   * user control     : min-1 unit rule, select all/none, empty-state recovery, Escape closes
-  * efficiency       : keyboard search, quick-tab editor, one-tap unit switching
-  * visibility       : active unit marked on both sides, badges only where informative
-  * mobile           : 16px fields (no auto-zoom), >=44px primary targets, sticky toolbar
+  * efficiency       : keyboard search, keyboard unit picker, quick-tab editor, one-tap switching
+  * recognition      : dropdown options carry symbol + badge + name, table rows carry a badge
   * readability      : result numbers large enough, no truncated critical labels
+  * mobile           : 16px fields (no auto-zoom), >=44px primary targets, sticky toolbar
 
 Run:  python3 tests/ux.py
 """
@@ -51,15 +53,23 @@ with sync_playwright() as p:
     pg.goto(URL, wait_until="load")
     pg.wait_for_timeout(500)
 
+    # ---- visibility: the chosen units are on screen without opening anything
+    check("the base unit is always visible on the trigger",
+          pg.inner_text("#fromSym") == "ton(US)/h", pg.inner_text("#fromSym"))
+    check("the result unit is always visible on the trigger",
+          pg.inner_text("#toSym") == "t/h", pg.inner_text("#toSym"))
+    check("the page stays calm: no unit list before it is asked for",
+          pg.locator("#toList .urow").count() == 0 and pg.locator("#allUnits").is_hidden())
+
     # ---- readability: result numbers are the loudest thing on screen
     sizes = pg.evaluate("""() => ({
         big: parseFloat(getComputedStyle(document.querySelector('#toVal')).fontSize),
-        row: parseFloat(getComputedStyle(document.querySelector('#toList .u-val')).fontSize),
-        raw: parseFloat(getComputedStyle(document.querySelector('#rawIn')).fontSize)
+        raw: parseFloat(getComputedStyle(document.querySelector('#rawIn')).fontSize),
+        unit: parseFloat(getComputedStyle(document.querySelector('#fromSym')).fontSize)
     })""")
     check("big result is >= 30px", sizes["big"] >= 30, sizes)
-    check("row results are >= 15px", sizes["row"] >= 15, sizes)
     check("the input being typed is large too", sizes["raw"] >= 24, sizes)
+    check("the chosen unit symbol stays legible", sizes["unit"] >= 13, sizes)
 
     # ---- error prevention: below absolute zero
     pg.evaluate("window.__unitlab.setCat('temperature')")
@@ -87,15 +97,48 @@ with sync_playwright() as p:
     raw.type("25", delay=10)
     pg.wait_for_timeout(250)
 
-    # ---- control: the active unit is marked on both sides
+    # ---- recognition: the dropdown shows symbol, badge and name; the open list marks the current one
+    pg.click("#fromPick")
+    pg.wait_for_timeout(200)
+    opts = pg.eval_on_selector_all("#uPop .upop-o", """e=>e.map(o=>({
+        sym:o.querySelector('.upop-sym').textContent,
+        badge:!!o.querySelector('.badge'),
+        name:!!o.querySelector('.upop-name').textContent,
+        on:o.getAttribute('aria-selected')}))""")
+    check("dropdown options carry symbol + badge + name",
+          all(o["sym"] and o["badge"] and o["name"] for o in opts), opts)
+    check("the open dropdown marks the current unit",
+          [o["sym"] for o in opts if o["on"] == "true"] == ["°C"], opts)
+    check("the dropdown says how many units there are",
+          "4" in pg.inner_text("#upopCount"), pg.inner_text("#upopCount"))
+    pg.keyboard.press("Escape")
+    pg.wait_for_timeout(150)
+    check("Escape closes the dropdown and returns focus",
+          pg.locator("#uPop").is_hidden() and pg.evaluate("document.activeElement.id") == "fromPick")
+
+    # ---- control: the active units are marked in the table
+    pg.click("#allUnitsBtn")
+    pg.wait_for_timeout(250)
     mark = pg.evaluate("""() => ({
-        fromOn: [...document.querySelectorAll('#fromList .urow.on')].map(r=>r.dataset.sel),
-        toOn: [...document.querySelectorAll('#toList .urow.on')].map(r=>r.dataset.unit),
-        tick: document.querySelector('#fromList .urow.on .tick').textContent.trim()
+        fromSym: document.querySelector('#fromSym').textContent,
+        toSym: document.querySelector('#toSym').textContent,
+        base: (document.querySelector('#toList .urow.isbase')||{dataset:{}}).dataset.unit,
+        on: [...document.querySelectorAll('#toList .urow.on')].map(r=>r.dataset.unit)
     })""")
-    check("left column marks the from unit", len(mark["fromOn"]) == 1, mark)
-    check("right column marks the to unit", len(mark["toOn"]) == 1, mark)
-    check("the marked left row carries a tick", mark["tick"] == "✓", mark)
+    check("the table marks the base unit", mark["base"] == mark["fromSym"], mark)
+    check("the table marks the result unit", mark["on"] == [mark["toSym"]], mark)
+
+    # ---- recognition: every table row carries its unit-system badge
+    badges = pg.evaluate("""() => {
+        const rows = [...document.querySelectorAll('#toList .urow')];
+        return {rows: rows.length, withBadge: rows.filter(r => r.querySelector('.badge')).length};
+    }""")
+    check("every result row carries its unit-system badge", badges["rows"] == badges["withBadge"], badges)
+
+    # ---- control: collapsing the table hides it again
+    pg.click("#allUnitsBtn")
+    pg.wait_for_timeout(200)
+    check("the table collapses again when asked", pg.locator("#allUnits").is_hidden())
 
     # ---- control: min-1 unit rule in the comparison-card unit picker
     pg.evaluate("window.__unitlab.setCat('massflow')")
@@ -135,12 +178,19 @@ with sync_playwright() as p:
     check("Enter opens the result", pg.evaluate("window.__unitlab.state()")["cat"] == "enthalpy",
           pg.evaluate("window.__unitlab.state()")["cat"])
 
-    # ---- visibility: system badges only where they add information
-    badges = pg.evaluate("""() => {
-        const rows = [...document.querySelectorAll('#toList .urow')];
-        return {rows: rows.length, withBadge: rows.filter(r => r.querySelector('.badge')).length};
-    }""")
-    check("every result row carries its unit-system badge", badges["rows"] == badges["withBadge"], badges)
+    # ---- efficiency: the picker is fully keyboard operable
+    pg.focus("#toPick")
+    pg.keyboard.press("ArrowDown")
+    pg.wait_for_timeout(200)
+    check("ArrowDown opens the picker", pg.locator("#uPop").is_visible())
+    check("…with focus inside the list", pg.evaluate("document.activeElement.closest('#uPop') !== null"))
+    pg.keyboard.press("End")
+    pg.wait_for_timeout(100)
+    last_sym = pg.evaluate("document.activeElement.dataset.pickSym")
+    pg.keyboard.press("Enter")
+    pg.wait_for_timeout(250)
+    check("End + Enter picks the last unit", pg.inner_text("#toSym") == last_sym,
+          (pg.inner_text("#toSym"), last_sym))
 
     # ---- empty state: removing every comparison card leaves a way back
     ids = pg.eval_on_selector_all(".ccard", "e=>e.map(x=>x.dataset.id)")
@@ -156,6 +206,10 @@ with sync_playwright() as p:
     pg.click('#cmpAddList [data-catadd="pressure"]')
     pg.wait_for_timeout(300)
     check("a card can be added again", pg.locator(".ccard").count() == 1)
+    card = pg.locator(".ccard").first
+    check("a new card shows a base value and a base unit",
+          card.locator("[data-cbase]").count() == 1 and card.locator(".ccur .usym").count() == 1)
+    check("…and at least one result row", card.locator(".cres").count() >= 1, card.locator(".cres").count())
 
     # ---- quick tab editor reflects and stores its state
     pg.click("#qtEdit")
@@ -179,13 +233,13 @@ with sync_playwright() as p:
     m.wait_for_timeout(500)
     fs = m.evaluate("""() => ({
         raw: parseFloat(getComputedStyle(document.querySelector('#rawIn')).fontSize),
-        row: parseFloat(getComputedStyle(document.querySelector('#toList .u-val')).fontSize),
+        cval: parseFloat(getComputedStyle(document.querySelector('.cval')).fontSize),
         q: parseFloat(getComputedStyle(document.querySelector('#q')).fontSize)
     })""")
-    check("mobile: input fields are 16px (no auto-zoom)", fs["raw"] >= 16 and fs["row"] >= 16 and fs["q"] >= 16, fs)
-    targets = m.evaluate("""() => [...document.querySelectorAll('#rawIn, #toVal, #toList .u-val, #fromList .urow, #addBtn, #qtEdit')]
+    check("mobile: input fields are 16px (no auto-zoom)", fs["raw"] >= 16 and fs["cval"] >= 16 and fs["q"] >= 16, fs)
+    targets = m.evaluate("""() => [...document.querySelectorAll('#rawIn, #toVal, #fromPick, #toPick, #allUnitsBtn, #swapBtn, #qtEdit, .cval, .ccur')]
         .filter(e => e.offsetParent).map(e => Math.round(e.getBoundingClientRect().height))""")
-    check("mobile: primary targets >= 38px", min(targets) >= 38, sorted(targets)[:5])
+    check("mobile: primary targets >= 40px", min(targets) >= 40, sorted(targets)[:5])
     m.evaluate("window.scrollTo(0, 700)")
     m.wait_for_timeout(300)
     sticky = m.evaluate("""() => {
@@ -196,7 +250,7 @@ with sync_playwright() as p:
     check("mobile: no horizontal overflow", m.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0,
           m.evaluate("document.documentElement.scrollWidth - window.innerWidth"))
     mctx.close()
-    browser_close = b.close()
+    b.close()
 
 srv.shutdown()
 ok = sum(1 for r in RESULTS if r[0])

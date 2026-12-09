@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""UnitLab v2 full-catalogue sweep.
+"""UnitLab v2.1 full-catalogue sweep.
 
 Walks every one of the 60 categories through the real UI and checks that
-  * both columns render a row for every unit of the category,
+  * the base-unit dropdown lists exactly that category's units, with symbol + badge + name,
+  * picking a unit from the dropdown switches the base unit and keeps the entered value,
+  * the all-units table renders a row for every unit of the category,
   * no value is NaN / Infinity / undefined / empty when a value is entered,
   * the numbers on screen equal the engine's own conversion,
   * the big value and its exponential form agree with the table,
@@ -57,25 +59,54 @@ with sync_playwright() as p:
         units: c.units.map(u => ({sym: u.sym, sys: u.sys}))}))""")
     check("catalogue reachable from the page", len(cats) == 60, len(cats))
 
+    # the all-units table is collapsed by default; open it once for the sweep
+    check("all-units table starts collapsed", pg.get_attribute("#allUnitsBtn", "aria-expanded") == "false")
+    pg.click("#allUnitsBtn")
+    pg.wait_for_timeout(250)
+    check("all-units table opens", pg.get_attribute("#allUnitsBtn", "aria-expanded") == "true")
+
     for c in cats:
         pg.evaluate("id => window.__unitlab.setCat(id)", c["id"])
         pg.wait_for_timeout(45)
+
+        # ---- the dropdown lists the category's units with symbol, badge and name
+        pg.click("#fromPick")
+        pg.wait_for_timeout(60)
+        opts = pg.eval_on_selector_all("#uPop .upop-o", """e=>e.map(o=>({
+            sym:o.dataset.pickSym,
+            badge:(o.querySelector('.badge')||{}).textContent,
+            name:o.querySelector('.upop-name').textContent}))""")
+        check(f'{c["ko"]} ({c["id"]}): dropdown lists {c["n"]} units', len(opts) == c["n"], len(opts))
+        check(f'{c["ko"]}: every dropdown option has a badge and a name',
+              all(o["badge"] and o["name"] for o in opts), [o for o in opts if not o["badge"] or not o["name"]][:3])
+        check(f'{c["ko"]}: dropdown order matches the catalogue',
+              [o["sym"] for o in opts] == [u["sym"] for u in c["units"]], [o["sym"] for o in opts][:4])
+
+        # ---- picking the second unit switches the base unit and keeps the value
+        before = pg.input_value("#rawIn")
+        pg.locator("#uPop .upop-o").nth(1).click()
+        pg.wait_for_timeout(70)
+        after = pg.evaluate("""() => ({raw: document.querySelector('#rawIn').value,
+            sym: document.querySelector('#fromSym').textContent,
+            picker: window.__unitlab.picker()})""")
+        check(f'{c["ko"]}: second unit becomes the base unit, value kept',
+              after["sym"] == c["units"][1]["sym"] and after["raw"] == before and after["picker"] is None, after)
+
+        # ---- the table renders every unit, with numbers only
         info = pg.evaluate("""() => {
-            const rows = [...document.querySelectorAll('#fromList .urow')];
-            const trows = [...document.querySelectorAll('#toList .urow[data-unit]')];
-            const vals = [...document.querySelectorAll('#toList .u-val')].map(i => i.value);
+            const rows = [...document.querySelectorAll('#toList .urow[data-unit]')];
+            const vals = rows.map(r => r.querySelector('.u-val').value);
             return {
-              from: rows.length, to: trows.length, vals: vals,
+              n: rows.length, vals: vals,
               big: document.querySelector('#toVal').value,
               exp: document.querySelector('#toExp').textContent,
-              title: document.querySelector('.ccol-from .ul-sym').textContent,
+              base: (document.querySelector('#toList .urow.isbase')||{dataset:{}}).dataset.unit,
               bad: vals.filter(v => v === '' || /NaN|Infinit|undefined|null/.test(v))
             };
         }""")
-        ok_rows = info["from"] == c["n"] and info["to"] == c["n"]
-        check(f'{c["ko"]} ({c["id"]}): {c["n"]} units in both columns', ok_rows,
-              (info["from"], info["to"]))
+        check(f'{c["ko"]}: {c["n"]} units in the all-units table', info["n"] == c["n"], info["n"])
         check(f'{c["ko"]}: every result is a number', not info["bad"], info["bad"][:3])
+        check(f'{c["ko"]}: the base unit row is marked', info["base"] == c["units"][1]["sym"], info["base"])
         check(f'{c["ko"]}: exponential form present',
               bool(info["exp"]) and "E" in info["exp"], info["exp"])
 
@@ -89,33 +120,29 @@ with sync_playwright() as p:
               const sym = row.dataset.unit;
               const shown = row.querySelector('.u-val').value;
               const want = UC.format(UC.convert(st.cat, e.from, sym, v), 'auto');
-              if (sym !== e.from && shown !== want) bad.push(sym + ':' + shown + '≠' + want);
+              if (shown !== want) bad.push(sym + ':' + shown + '≠' + want);
             });
             return bad;
         }""")
         check(f'{c["ko"]}: on-screen values match the engine', not agree, agree[:3])
 
-        # every left row is clickable and keeps the value
-        pg.click('#fromList .urow:nth-child(2)')
-        pg.wait_for_timeout(40)
-        after = pg.evaluate("""() => ({raw: document.querySelector('#rawIn').value,
-            sym: document.querySelector('.ccol-from .ul-sym').textContent})""")
-        check(f'{c["ko"]}: second unit becomes the from unit, value kept',
-              after["raw"] != "" and after["sym"] != "", after)
-
         # a two-value entry must produce a complete table
         pg.evaluate("""() => { const i = document.querySelector('#rawIn');
             i.value = '1 2'; i.dispatchEvent(new Event('input', {bubbles:true})); }""")
-        pg.wait_for_timeout(60)
+        pg.wait_for_timeout(70)
         t = pg.evaluate("""() => ({
             rows: document.querySelectorAll('#toList table.mtable tbody tr').length,
             cols: document.querySelectorAll('#toList table.mtable thead th').length,
-            cells: [...document.querySelectorAll('#toList table.mtable td')].map(td => td.textContent),
             bad: [...document.querySelectorAll('#toList table.mtable td')]
                  .map(td=>td.textContent).filter(v => v==='' || /NaN|Infinit|undefined/.test(v))
         })""")
         check(f'{c["ko"]}: multi-value table complete',
               t["rows"] == c["n"] and t["cols"] == 3 and not t["bad"], t)
+
+        # back to a single value for the next category
+        pg.evaluate("""() => { const i = document.querySelector('#rawIn');
+            i.value = '1'; i.dispatchEvent(new Event('input', {bubbles:true})); }""")
+        pg.wait_for_timeout(40)
 
     # widest categories at several widths
     pg.evaluate("window.__unitlab.setCat('massflow')")

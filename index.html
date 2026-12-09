@@ -87,70 +87,92 @@
 
     <div class="convwrap">
       <section class="conv" aria-label="단위 변환">
-        <div class="ccol ccol-from">
-          <div class="ccol-h">
-            <span class="ccol-t" data-i18n="fromTitle">변환 전</span>
-            <button id="swapBtn" class="swapbtn" type="button" aria-label="변환 전후 단위 맞바꾸기">
-              <span aria-hidden="true">⇄</span><span class="swap-label" data-i18n="swap">맞바꾸기</span>
-            </button>
+        <div class="cvalue">
+          <div class="cside cside-from">
+            <div class="cside-h">
+              <span class="cside-t" data-i18n="fromTitle">변환 전</span>
+            </div>
+            <textarea id="rawIn" class="bignum" rows="1" autocomplete="off" spellcheck="false"
+              aria-label="변환할 값" placeholder="604, 1200, 2500"></textarea>
+            <p id="rawHint" class="rawhint" data-i18n="rawHintShort">쉼표·공백·줄바꿈으로 여러 값을 한 번에</p>
           </div>
-          <textarea id="rawIn" class="bignum" rows="1" autocomplete="off" spellcheck="false"
-            aria-label="변환할 값" placeholder="604"></textarea>
-          <p id="rawHint" class="rawhint" data-i18n="rawHint">쉼표·공백·줄바꿈으로 여러 값을 한 번에 넣을 수 있습니다.</p>
-          <div class="unitline">
-            <span class="ul-label" data-i18n="fromUnit">변환 전 단위</span>
-            <b id="fromSym" class="ul-sym">—</b>
-            <span id="fromName" class="ul-name"></span>
+
+          <div class="cside cside-to">
+            <div class="cside-h">
+              <span class="cside-t" data-i18n="toTitle">변환 후</span>
+              <span id="valueCount" class="vcount"></span>
+              <button id="copyBig" class="copybig" type="button" data-i18n="copyVal">복사</button>
+            </div>
+            <div class="bigwrap">
+              <input id="toVal" class="bigval" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
+                aria-label="변환 후 값 (고치면 역산합니다)">
+              <div id="toMulti" class="tomulti" hidden></div>
+              <span id="toExp" class="bigexp" aria-label="지수 표기"></span>
+            </div>
           </div>
-          <div id="fromList" class="ulist" role="listbox" aria-labelledby="fromSym"></div>
         </div>
 
-        <div class="ccol ccol-to">
-          <div class="ccol-h">
-            <span class="ccol-t" data-i18n="toTitle">변환 후</span>
-            <span id="valueCount" class="vcount"></span>
-            <button id="copyBig" class="copybig" type="button" data-i18n="copyVal">복사</button>
-          </div>
-          <div class="bigwrap">
-            <input id="toVal" class="bigval" type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
-              aria-label="변환 후 값 (고치면 역산합니다)">
-            <div id="toMulti" class="tomulti" hidden></div>
-            <span id="toExp" class="bigexp" aria-label="지수 표기"></span>
-          </div>
-          <div class="unitline">
-            <span class="ul-label" data-i18n="toUnit">변환 후 단위</span>
-            <b id="toSym" class="ul-sym">—</b>
-            <span id="toName" class="ul-name"></span>
-          </div>
-          <div id="toList" class="ulist to-list" role="listbox"></div>
+        <div class="unitbar">
+          <button id="fromPick" class="upick" type="button" aria-haspopup="listbox" aria-controls="uPop" aria-expanded="false" title="기준 단위 바꾸기">
+            <span class="upick-k" data-i18n="fromUnit">기준 단위</span>
+            <span id="fromSym" class="upick-sym">—</span>
+            <span id="fromBadge" class="upick-badge"></span>
+            <span id="fromName" class="upick-name"></span>
+            <span class="upick-car" aria-hidden="true"></span>
+          </button>
+
+          <button id="swapBtn" class="swapbtn" type="button" aria-label="변환 전후 단위 맞바꾸기">
+            <span aria-hidden="true">⇄</span><span class="swap-label" data-i18n="swap">맞바꾸기</span>
+          </button>
+
+          <button id="toPick" class="upick upick-to" type="button" aria-haspopup="listbox" aria-controls="uPop" aria-expanded="false" title="결과 단위 바꾸기">
+            <span class="upick-k" data-i18n="toUnit">결과 단위</span>
+            <span id="toSym" class="upick-sym">—</span>
+            <span id="toBadge" class="upick-badge"></span>
+            <span id="toName" class="upick-name"></span>
+            <span class="upick-car" aria-hidden="true"></span>
+          </button>
+
+          <button id="allUnitsBtn" class="tablebtn" type="button" aria-expanded="false" aria-controls="allUnits" aria-label="전체 단위 표">
+            <svg class="tablebtn-ico" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 3.5h12M2 8h12M2 12.5h12"/><path d="M6.5 1.5v13"/></svg>
+            <span class="tablebtn-lbl" data-i18n="allUnits">전체 단위 표</span><span class="upick-car" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <div id="allUnits" class="allunits" hidden>
+          <div class="allunits-h"><span data-i18n="tableHint">단위를 누르면 결과 단위 · 기준을 누르면 기준 단위</span></div>
+          <div id="toList" class="ulist to-list" role="group" aria-label="전체 단위 결과"></div>
+        </div>
+
+        <div id="batchBar" class="batchbar" hidden>
+          <span id="batchInfo" class="batchinfo"></span>
+          <button id="copyTsv" class="btn ghost tiny" type="button" data-i18n="tsv">TSV 복사</button>
+          <button id="copyCsv" class="btn ghost tiny" type="button" data-i18n="csv">CSV 복사</button>
         </div>
       </section>
-      <div id="batchBar" class="batchbar" hidden>
-        <span id="batchInfo" class="batchinfo"></span>
-        <button id="copyTsv" class="btn ghost tiny" type="button" data-i18n="tsv">TSV 복사</button>
-        <button id="copyCsv" class="btn ghost tiny" type="button" data-i18n="csv">CSV 복사</button>
-      </div>
+
+      <section class="cmp" aria-label="비교 카드">
+        <div class="cmp-h">
+          <h2 data-i18n="cmpTitle">비교 카드</h2>
+          <span class="cmp-hint" data-i18n="cmpHint">여러 도량형을 동시에 — 끌어서 순서를 바꿉니다</span>
+          <button id="cmpAdd" class="btn primary tiny" type="button" data-i18n="cmpAdd">+ 비교 카드</button>
+        </div>
+        <div id="cmpGrid" class="cmpgrid"></div>
+      </section>
     </div>
   </main>
-
-  <section class="cmp" aria-label="비교 카드">
-    <div class="cmp-h">
-      <h2 data-i18n="cmpTitle">비교 카드</h2>
-      <span class="cmp-hint" data-i18n="cmpHint">여러 도량형을 동시에 — 끌어서 순서를 바꿉니다</span>
-      <button id="cmpAdd" class="btn primary tiny" type="button" data-i18n="cmpAdd">+ 비교 카드</button>
-    </div>
-    <div id="cmpGrid" class="cmpgrid"></div>
-  </section>
 
   <footer class="foot">
     <div class="legend" id="legend" aria-label="단위계 배지 안내"></div>
     <p data-i18n="footer">SI 기준 · NIST SP 811 / BIPM 상수로 계산합니다. 포화물성은 IAPWS-IF97. 설정과 입력값은 이 기기에만 저장됩니다.</p>
     <div class="foot-right">
       <button id="installBtn" class="linkbtn" type="button" hidden data-i18n="install">앱 설치</button>
-      <span class="ver">v2.0</span>
+      <span class="ver">v2.1</span>
     </div>
   </footer>
 </div>
+
+<div id="uPop" class="upop" role="dialog" aria-modal="false" aria-label="단위 선택" hidden></div>
 
 <dialog id="catDlg" class="dlg dlg-sheet" aria-labelledby="catDlgTitle">
   <div class="dlg-head">
@@ -246,7 +268,7 @@
   <div class="app"><p style="padding:24px 0">UnitLab은 브라우저에서 바로 계산됩니다. JavaScript를 켜 주세요.</p></div>
 </noscript>
 
-<script src="units.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="units.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

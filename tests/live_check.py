@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Live (GitHub Pages) verification for UnitLab v2.
+"""Live (GitHub Pages) verification for UnitLab v2.1.
 
 Checks the deployed site — not the local files — for console/page errors, the
-three-column layout, the V1.35 parity numbers, quick tabs, the saturation tool,
-overflow at four widths, the manifest and the service worker.
+compact converter with base/result dropdowns, the collapsed all-units table,
+the V1.35 parity numbers, quick tabs, the saturation tool, overflow at two
+widths, the manifest, the service worker and the v2.1.0 cache.
 
 Run after Pages has rebuilt:  python3 tests/live_check.py
 """
@@ -52,10 +53,20 @@ with sync_playwright() as p:
         check(f"{label}: 60 categories / 440 units",
               pg.evaluate("window.__unitlab.cats") == 60 and pg.evaluate("window.__unitlab.units") == 440,
               (pg.evaluate("window.__unitlab.cats"), pg.evaluate("window.__unitlab.units")))
+        check(f"{label}: version badge v2.1", pg.inner_text(".ver").strip() == "v2.1", pg.inner_text(".ver"))
         check(f"{label}: 7 quick tabs on a first visit",
               pg.locator("#qtabs [data-quick]").count() == 7, pg.locator("#qtabs [data-quick]").count())
         check(f"{label}: comparison cards present", pg.locator(".ccard").count() == 3,
               pg.locator(".ccard").count())
+
+        # compact converter: dropdowns, collapsed table
+        check(f"{label}: base/result unit dropdowns show the photo's units",
+              pg.inner_text("#fromSym") == "ton(US)/h" and pg.inner_text("#toSym") == "t/h",
+              (pg.inner_text("#fromSym"), pg.inner_text("#toSym")))
+        check(f"{label}: all-units table collapsed by default",
+              pg.get_attribute("#allUnitsBtn", "aria-expanded") == "false" and pg.locator("#allUnits").is_hidden())
+        conv_h = pg.evaluate("Math.round(document.querySelector('.conv').getBoundingClientRect().height)")
+        check(f"{label}: converter stays compact (<= 220px)", conv_h <= 220, conv_h)
 
         # V1.35 parity through the live UI: 604 ton(US)/hr → ton/hr
         check(f"{label}: 604 ton(US)/hr → 547.94 ton/hr",
@@ -63,18 +74,32 @@ with sync_playwright() as p:
         check(f"{label}: exponential form 5.4794E+002", pg.inner_text("#toExp") == "5.4794E+002",
               pg.inner_text("#toExp"))
 
-        # one live conversion through the controls
+        # open the dropdown on the live site and pick a unit
         pg.evaluate("window.__unitlab.setCat('pressure')")
-        pg.wait_for_timeout(250)
-        pg.click('#fromList [data-sel="bar"]')
-        pg.wait_for_timeout(200)
-        pg.click('#toList .usel[data-sel="Pa"]')
-        pg.wait_for_timeout(200)
+        pg.wait_for_timeout(300)
+        pg.click("#fromPick")
+        pg.wait_for_timeout(350)
+        check(f"{label}: dropdown lists the pressure units",
+              pg.locator("#uPop .upop-o").count() == pg.evaluate("UC.cat('pressure').units.length"),
+              pg.locator("#uPop .upop-o").count())
+        pg.click('#uPop [data-pick-sym="bar"]')
+        pg.wait_for_timeout(300)
+        pg.click("#toPick")
+        pg.wait_for_timeout(300)
+        pg.click('#uPop [data-pick-sym="Pa"]')
+        pg.wait_for_timeout(300)
         pg.fill("#rawIn", "")
         pg.type("#rawIn", "1", delay=25)
         pg.wait_for_timeout(350)
         check(f"{label}: 1 bar → 100000 Pa", approx(pg.input_value("#toVal"), 100000, 1e-9),
               pg.input_value("#toVal"))
+
+        # the collapsed table still holds every unit
+        pg.click("#allUnitsBtn")
+        pg.wait_for_timeout(400)
+        check(f"{label}: all-units table opens with every unit",
+              pg.locator("#toList .urow[data-unit]").count() == pg.evaluate("UC.cat('pressure').units.length"),
+              pg.locator("#toList .urow[data-unit]").count())
 
         # saturation tool on the live site
         pg.click("#steamBtn")
@@ -91,7 +116,7 @@ with sync_playwright() as p:
             const r = await navigator.serviceWorker.getRegistration(); return r ? 'registered' : 'none'; }""")
         check(f"{label}: service worker", sw == "registered", sw)
         cache = pg.evaluate("async () => await caches.keys()")
-        check(f"{label}: v2 cache installed", any("v2.0.0" in k for k in cache), cache)
+        check(f"{label}: v2.1 cache installed", any("v2.1.0" in k for k in cache), cache)
 
         pg.screenshot(path=f"/workspace/work/unit-converter/shots/live-{'mobile' if mobile else 'desktop'}.png")
         ctx.close()
